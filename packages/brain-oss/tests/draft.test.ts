@@ -216,6 +216,19 @@ describe("draft()", () => {
 });
 
 describe("buildDraftMessages()", () => {
+  it("gives the drafter overridable email defaults", () => {
+    const system = buildDraftMessages({})[0]!.content;
+    expect(system).toContain("EMAIL DEFAULTS");
+    expect(system).toContain("Sentence case");
+    expect(system).toContain("No reader's name in the subject");
+    expect(system).toContain("win wherever they say otherwise");
+  });
+
+  it("puts product guidelines after the defaults, so they can override them", () => {
+    const system = buildDraftMessages({ guidelines: "Subjects in lowercase." })[0]!.content;
+    expect(system.indexOf("PRODUCT GUIDELINES")).toBeGreaterThan(system.indexOf("EMAIL DEFAULTS"));
+  });
+
   it("includes brain_instruction in user message", () => {
     const messages = buildDraftMessages({ brain_instruction: "Write a welcome email" });
     const user = messages[1]!.content;

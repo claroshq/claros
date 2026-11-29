@@ -111,6 +111,15 @@ Once a product declares `links` or `link_tracking.domains` (or the step sets `al
 
 `settings.brain.text_rules` run on every AI draft after drafting and before the value gate: `{"find": "...", "replace": "..."}` rewrites the subject and body, `{"forbid": "..."}` fails the message with `status_reason = text_rule_forbidden`. Plain string rules are writing rules given to the model. `settings.brain.guidelines` is appended to the drafting and value-gate instructions; `locale` sets the drafting language.
 
+## Email defaults
+
+The drafting model follows a short list of email defaults on every AI draft and revision, so a product gets common practice without writing it down:
+
+- Subject: sentence case (never all lowercase, ALL CAPS or Title Case), under about 50 characters, about what the email says, without the reader's name, a fake "Re:" or "Fwd:", fake urgency, exclamation marks or a trailing period.
+- Body: one point and at most one call to action, short paragraphs, no filler openers or closers, link text that says where the link goes (no "click here", no bare URLs), no leftover placeholders such as `[Name]` (an unknown value is left out, an unknown name gets a neutral greeting), no pressure or guilt.
+
+They are defaults. The step's brain instruction, `settings.brain.guidelines` and the plain string rules in `settings.brain.text_rules` win where they say otherwise: a product that wants lowercase subjects or the first name in the subject says so there.
+
 ## AI opening line in a fixed template
 
 A fixed template with `{{brain.opening}}` gets one AI-drafted opening line (at most 240 characters, no links, text rules applied), stored on the message and shown in approvals. Templates without the slot make no LLM call.

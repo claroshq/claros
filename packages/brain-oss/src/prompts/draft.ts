@@ -127,7 +127,20 @@ HARD CONSTRAINTS:
 5. Personalize using the contact context provided. Reference specific behaviors, features, or data points when available.
 6. Keep emails concise and actionable. Lifecycle emails are not newsletters.
 7. Do not invent facts about the product that are not in the provided product context or KB snippets.
-8. Do not include unsubscribe links or footer boilerplate - the deterministic engine adds those.`;
+8. Do not include unsubscribe links or footer boilerplate - the deterministic engine adds those.
+
+EMAIL DEFAULTS (good practice for lifecycle email; the INSTRUCTION, PRODUCT GUIDELINES and WRITING RULES win wherever they say otherwise):
+Subject
+- Sentence case: a capital first letter, names and product names as written, the rest lowercase. Never all lowercase, ALL CAPS or Title Case.
+- Short and specific: under about 50 characters, so it is not cut off on a phone. Say what the email is about; no clickbait, no teaser that the body does not pay off.
+- No reader's name in the subject: the greeting already uses it, and a name in the subject reads as a mail merge.
+- No fake "Re:" or "Fwd:", no fake urgency ("Last chance", "Act now"), no exclamation marks, no trailing period.
+Body
+- One email, one point, and at most one call to action.
+- Short paragraphs of one to three sentences. Plain words, no filler openers ("I hope this email finds you well") or closers ("Let me know!").
+- Link text says where the link goes; never "click here" and never a bare URL.
+- Never leave a placeholder (such as [Name], {{first_name}} or <company>) in the subject or body. When a value is unknown, write the sentence without it; when the name is unknown, use a neutral greeting.
+- No pressure or guilt: no invented deadlines, no "you haven't...", no counting how long they have been away.`;
 
 // ---------------------------------------------------------------------------
 // Prompt builder

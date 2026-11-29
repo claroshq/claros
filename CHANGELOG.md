@@ -6,6 +6,10 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+### Changed
+
+- The drafter knows common email practice out of the box. The draft prompt has a short list of email defaults: subjects in sentence case (the model could return an all-lowercase subject), under about 50 characters, without the reader's name, a fake "Re:" or fake urgency; bodies with one point and at most one call to action, short paragraphs, descriptive link text and no leftover placeholders such as `[Name]`. They are defaults: a step instruction, `settings.brain.guidelines` or a writing rule in `settings.brain.text_rules` wins where it says otherwise. Revisions use the same prompt. No API or config change. See [Flows](docs/guide/FLOWS.md#email-defaults).
+
 ## [0.17.0] - 2026-11-28
 
 ### Added
