@@ -158,3 +158,30 @@ export function groupFailures<T extends { brain_reasoning: string | null; status
   }
   return [...groups.values()].sort((a, b) => b.items.length - a.items.length);
 }
+
+/** Drafts waiting because the product's LLM work is paused (status_reason 'llm_backoff: until <time>; <error>'). */
+export interface LlmBackoffNotice {
+  count: number;
+  /** When drafting resumes: the latest pause end among them. */
+  until: Date;
+  /** The provider error that started the latest pause. */
+  error: string;
+}
+
+/** Read the pause from waiting messages' status_reason; null when none is waiting on it. */
+export function llmBackoffNotice(reasons: readonly (string | null | undefined)[]): LlmBackoffNotice | null {
+  let notice: LlmBackoffNotice | null = null;
+  for (const reason of reasons) {
+    const m = /^llm_backoff: until (\S+?); (.*)$/s.exec(reason ?? "");
+    if (!m) continue;
+    const until = new Date(m[1]!);
+    if (Number.isNaN(until.getTime())) continue;
+    if (!notice) notice = { count: 0, until, error: m[2]! };
+    notice.count++;
+    if (until > notice.until) {
+      notice.until = until;
+      notice.error = m[2]!;
+    }
+  }
+  return notice;
+}

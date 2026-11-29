@@ -22,6 +22,10 @@ export const tenants = pgTable(
     locale: text("locale"),
     /** Bumped on configuration changes; lets caches tell stale config apart. */
     configVersion: integer("config_version").notNull().default(0),
+    /** LLM work of the product is paused until then after the provider failed transiently (429, 5xx, network); null when not paused. */
+    llmPausedUntil: timestamp("llm_paused_until", { withTimezone: true }),
+    /** Consecutive pauses without a successful LLM call since; picks the next pause length. 0 when healthy. */
+    llmBackoffStep: integer("llm_backoff_step").notNull().default(0),
   },
   (table) => [
     uniqueIndex("uq_tenants_public_host")

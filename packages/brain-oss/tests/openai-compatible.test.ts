@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OpenAICompatibleProvider } from "../src/providers/openai-compatible.js";
+import { LlmProviderError, OpenAICompatibleProvider, parseRetryAfter } from "../src/providers/openai-compatible.js";
 
 const ok = () =>
   new Response(JSON.stringify({ choices: [{ message: { content: "{}" } }] }), { status: 200 });
@@ -50,5 +50,35 @@ describe("OpenAICompatibleProvider response_format", () => {
       new OpenAICompatibleProvider({ apiKey: "k", baseUrl: "https://api.openai.com/v1", model: "m" }).complete(opts),
     ).rejects.toThrow(/400/);
     expect(fn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("OpenAICompatibleProvider Retry-After", () => {
+  const provider = () => new OpenAICompatibleProvider({ apiKey: "k", baseUrl: "https://api.openai.com/v1", model: "m" });
+  const limited = (retryAfter: string) => new Response("rate limited", { status: 429, headers: { "retry-after": retryAfter } });
+
+  it("ends the call at once when the provider asks to wait longer than a call holds", async () => {
+    const fn = mockFetch(limited("30"));
+    const err = await provider().complete(opts).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(LlmProviderError);
+    expect((err as LlmProviderError).statusCode).toBe(429);
+    expect((err as LlmProviderError).retryAfterMs).toBe(30_000);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits out a short Retry-After and tries again", async () => {
+    const fn = mockFetch(limited("0"), ok());
+    const r = await provider().complete(opts);
+    expect(r.content).toBe("{}");
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads delta-seconds and HTTP dates", () => {
+    const now = Date.parse("2026-11-29T10:00:00Z");
+    expect(parseRetryAfter("12", now)).toBe(12_000);
+    expect(parseRetryAfter("Sun, 29 Nov 2026 10:01:00 GMT", now)).toBe(60_000);
+    expect(parseRetryAfter("Sun, 29 Nov 2026 09:00:00 GMT", now)).toBe(0);
+    expect(parseRetryAfter(null, now)).toBeUndefined();
+    expect(parseRetryAfter("soon", now)).toBeUndefined();
   });
 });

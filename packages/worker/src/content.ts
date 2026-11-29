@@ -34,9 +34,15 @@
  *       ENCRYPTION_KEY, undecryptable config)
  *     - LLM call rejected with a 4xx other than 429 (bad key, unknown model,
  *       malformed request): 400/401/403/404/422
+ *   Provider trouble - the LLM provider rate limits (429), fails (5xx) or
+ *   cannot be reached: the product's LLM work pauses (LLM_BACKOFF_MINUTES,
+ *   or the provider's Retry-After when longer) and the message and the rest
+ *   of the product's batch go back to pending_generation untouched (status
+ *   'llm_backoff: ...', retry_count unchanged). A successful call ends the
+ *   backoff. Waiting out an outage never fails a message.
  *   Transient - left at the current status for reap, which retries with a
- *   ceiling (MAX_RETRY_COUNT) and then marks 'failed': network errors, 429,
- *   5xx, invalid LLM output, CAS races, process crashes. Each transient
+ *   ceiling (MAX_RETRY_COUNT) and then marks 'failed': invalid LLM output,
+ *   a missing contact, deferred context, CAS races, process crashes. Each transient
  *   error is noted on the row (status_reason 'last_error: ...'); when the
  *   retries run out, reap records it as 'generation_failed: ...' so the
  *   failure says what went wrong and can be retried like a permanent one.
@@ -46,7 +52,7 @@
  * POST /v1/messages/:id/retry after the configuration fault is fixed.
  */
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { storeFor } from "@claros/store";
+import { storeFor, LLM_BACKOFF_PREFIX, type WorkerContentLlmBackoff } from "@claros/store";
 import { renderMarkdownToHtml, markdownToText } from "@claros/brain-oss";
 import { pendingApprovalBatch } from "@claros/core";
 import {
@@ -122,8 +128,10 @@ export interface ContentTickResult {
   /** Permanent failures terminally marked 'failed' this tick. */
   failed: number;
   errors: number;
-  /** Messages put back because the product's daily LLM budget is spent (P5b). */
+  /** Messages put back because the product's daily LLM budget is spent (P5b) or its LLM work is paused. */
   deferred: number;
+  /** Products whose LLM work this tick paused, with the pause end. */
+  paused: Record<string, Date>;
   /** LLM calls (decide, draft, assess) and their failures per product this tick. */
   llmCalls: Record<string, LlmCallStats>;
 }
@@ -132,6 +140,8 @@ export interface ContentTickResult {
 export interface LlmCallStats {
   calls: number;
   errors: number;
+  /** Set when the provider itself failed transiently (429, 5xx, network): the tick pauses the product's LLM work. */
+  unavailable?: { error: string; retryAfterMs?: number };
 }
 
 // ---------------------------------------------------------------------------
@@ -206,6 +216,7 @@ export async function processContentTick(
     failed: 0,
     errors: 0,
     deferred: 0,
+    paused: {},
     llmCalls: {},
   };
 
@@ -220,6 +231,11 @@ export async function processContentTick(
     resolvedTenantIds = pendingTenantIds;
   }
 
+  // Step 1b: Leave out products whose LLM work is paused (see LLM_BACKOFF_MINUTES).
+  const backoff = await storeFor(db).workerContent.getLlmBackoff(resolvedTenantIds);
+  resolvedTenantIds = resolvedTenantIds.filter((t) => !isPaused(backoff[t], now));
+  if (resolvedTenantIds.length === 0) return stats;
+
   // Step 2: Claim batch atomically.
   const candidates = await claimContentBatch(db, now, batchLimit, resolvedTenantIds);
   stats.claimed = candidates.length;
@@ -227,9 +243,24 @@ export async function processContentTick(
   if (candidates.length === 0) return stats;
 
   // Step 3: Process each claimed message.
-  for (const candidate of candidates) {
+  for (let i = 0; i < candidates.length; i++) {
+    const candidate = candidates[i]!;
     const llm = (stats.llmCalls[candidate.tenantId] ??= { calls: 0, errors: 0 });
+    if (stats.paused[candidate.tenantId]) continue; // handed back when the pause began
     const outcome = await processOneContentMessage(db, candidate, now, llm);
+    if (outcome === "llm_unavailable") {
+      // The provider is rate limiting or down: pause this product's LLM work
+      // and hand this message and the rest of its batch back untouched.
+      const rest = candidates.slice(i).filter((c) => c.tenantId === candidate.tenantId).map((c) => c.id);
+      const pause = await pauseLlmWork(db, candidate.tenantId, backoff[candidate.tenantId], rest, llm, now);
+      backoff[candidate.tenantId] = { pausedUntil: pause.until, step: pause.step };
+      stats.paused[candidate.tenantId] = pause.until;
+      stats.deferred += pause.released;
+      continue;
+    }
+    if (await settleLlmBackoff(db, candidate.tenantId, backoff[candidate.tenantId], llm)) {
+      backoff[candidate.tenantId] = { pausedUntil: null, step: 0 };
+    }
     switch (outcome) {
       case "advanced":
         stats.advanced++;
@@ -259,8 +290,88 @@ export async function processContentTick(
 // Per-message processing
 // ---------------------------------------------------------------------------
 
-/** deferred (P5b): the product's daily LLM budget is spent; the message waits (status_reason llm_budget). */
-export type ContentOutcome = "advanced" | "skipped" | "value_gated" | "failed" | "error" | "deferred";
+/**
+ * deferred (P5b): the product's daily LLM budget is spent; the message waits (status_reason llm_budget).
+ * llm_unavailable: the LLM provider failed transiently (429, 5xx, network); the tick pauses the product's
+ * LLM work and hands the message back (status_reason 'llm_backoff: ...').
+ */
+export type ContentOutcome = "advanced" | "skipped" | "value_gated" | "failed" | "error" | "deferred" | "llm_unavailable";
+
+/**
+ * Pause lengths, in minutes, after the first, second, ... consecutive time
+ * the provider failed; the last repeats. A successful call resets the count.
+ */
+export const LLM_BACKOFF_MINUTES = [5, 10, 20, 40, 60] as const;
+
+/** How long to pause after the `step`-th consecutive failure: the schedule, or the provider's Retry-After when longer. */
+export function llmPauseMs(step: number, retryAfterMs?: number): number {
+  const minutes = LLM_BACKOFF_MINUTES[Math.min(Math.max(step, 1), LLM_BACKOFF_MINUTES.length) - 1]!;
+  return Math.max(minutes * 60_000, retryAfterMs ?? 0);
+}
+
+export function isPaused(state: WorkerContentLlmBackoff | undefined, now: Date): boolean {
+  return state?.pausedUntil != null && state.pausedUntil.getTime() > now.getTime();
+}
+
+/**
+ * Pause a product's LLM work after the provider failed transiently
+ * (llm.unavailable), for the next pause length of the schedule or the
+ * provider's Retry-After, and hand `messageIds` back to pending_generation
+ * with status_reason 'llm_backoff: until <time>; <error>'.
+ */
+export async function pauseLlmWork(
+  db: Db,
+  tenantId: string,
+  state: WorkerContentLlmBackoff | undefined,
+  messageIds: string[],
+  llm: LlmCallStats,
+  now: Date,
+): Promise<{ until: Date; step: number; released: number }> {
+  const step = (state?.step ?? 0) + 1;
+  const until = new Date(now.getTime() + llmPauseMs(step, llm.unavailable?.retryAfterMs));
+  const error = llm.unavailable?.error ?? "LLM provider unavailable";
+  await storeFor(db).workerContent.pauseLlm({ tenantId, until, step });
+  const reason = `${LLM_BACKOFF_PREFIX}until ${until.toISOString()}; ${error}`.slice(0, 500);
+  const released = await storeFor(db).workerContent.releaseForBackoff({ messageIds, reason, now });
+  console.warn(`[content] tenant ${tenantId}: LLM work paused until ${until.toISOString()} (pause ${step}): ${error}`);
+  return { until, step, released };
+}
+
+/** After a message: when an LLM call went through and the product was backing off, clear it. True when cleared. */
+export async function settleLlmBackoff(
+  db: Db,
+  tenantId: string,
+  state: WorkerContentLlmBackoff | undefined,
+  llm: LlmCallStats,
+): Promise<boolean> {
+  if ((state?.step ?? 0) === 0 || llm.calls <= llm.errors) return false;
+  await storeFor(db).workerContent.resetLlmBackoff(tenantId);
+  return true;
+}
+
+/** The provider itself is struggling (rate limit, server error, network), not this message's request. */
+function isProviderTrouble(statusCode: number | null | undefined): boolean {
+  return statusCode === null || statusCode === 429 || (statusCode != null && statusCode >= 500);
+}
+
+/**
+ * A transient LLM failure. When the provider is struggling the message is
+ * handed back by the tick, which pauses the product's LLM work; any other
+ * transient failure (unreadable output) is left for reap like before.
+ */
+async function llmFailed(
+  db: Db,
+  candidate: ContentCandidate,
+  error: string,
+  failure: { statusCode?: number | null; retryAfterMs?: number },
+  llm: LlmCallStats | undefined,
+): Promise<ContentOutcome> {
+  if (llm && isProviderTrouble(failure.statusCode)) {
+    llm.unavailable = { error, retryAfterMs: failure.retryAfterMs };
+    return "llm_unavailable";
+  }
+  return retryLater(db, candidate, error);
+}
 
 /**
  * HTTP statuses from the LLM provider that no retry can fix: the key is
@@ -433,7 +544,7 @@ export async function processOneContentMessage(
       };
       if (r.kind === "llm_error") {
         if (isPermanentLlmFailure(r.statusCode)) return failPermanently(db, candidate, "generating", `choose: ${r.error}`, now);
-        return retryLater(db, candidate, `choose: ${r.error}`);
+        return llmFailed(db, candidate, `choose: ${r.error}`, r, llm);
       }
       if (r.kind === "none") {
         await storeFor(db).workerContent.saveMessageMeta({ tenantId: candidate.tenantId, messageId: candidate.id, meta: { chooseDecision: r.decision }, events: decided });
@@ -531,6 +642,7 @@ export async function processOneContentMessage(
         },
         settings: info?.settings ?? {},
         countCall,
+        llm,
       });
     }
 
@@ -645,7 +757,7 @@ export async function processOneContentMessage(
           return failPermanently(db, candidate, "generating", `decide: ${decideResult.error}`, now);
         }
         // Transient LLM error or invalid output - leave at generating for reap.
-        return retryLater(db, candidate, `decide: ${decideResult.error}`);
+        return llmFailed(db, candidate, `decide: ${decideResult.error}`, decideResult, llm);
       }
       decision = decideResult.decision;
     }
@@ -689,7 +801,7 @@ export async function processOneContentMessage(
         return failPermanently(db, candidate, "awaiting_content", `draft: ${draftResult.error}`, now);
       }
       // Transient LLM error or invalid output - leave at awaiting_content for reap.
-      return retryLater(db, candidate, `draft: ${draftResult.error}`);
+      return llmFailed(db, candidate, `draft: ${draftResult.error}`, draftResult, llm);
     }
 
     let { subject, body_markdown } = draftResult.draft;
@@ -759,7 +871,7 @@ export async function processOneContentMessage(
       }
       // Gate call error (transient LLM failure, parse failure).
       // Leave at awaiting_content for reap; do NOT mark value_gated.
-      return retryLater(db, candidate, `assess: ${assessResult.error}`);
+      return llmFailed(db, candidate, `assess: ${assessResult.error}`, assessResult, llm);
     }
 
     const approvalMode = (await storeFor(db).workerContent.getFlowApprovalMode(candidate.flowId)) ?? "require";
@@ -858,7 +970,7 @@ async function processTemplateMessage(
   templateSlug: string,
   now: Date,
   extras: RenderExtras = {},
-  ai?: { draftCtx: DraftPromptContext; settings: Record<string, unknown>; countCall: (ok: boolean) => void },
+  ai?: { draftCtx: DraftPromptContext; settings: Record<string, unknown>; countCall: (ok: boolean) => void; llm?: LlmCallStats },
 ): Promise<ContentOutcome> {
   // 1. Look up the template by slug + tenant
   const template = await storeFor(db).workerContent.getActiveTemplate(candidate.tenantId, templateSlug);
@@ -894,7 +1006,7 @@ async function processTemplateMessage(
     ai.countCall(r.ok);
     if (!r.ok) {
       if (isPermanentLlmFailure(r.statusCode)) return failPermanently(db, candidate, "generating", `opening: ${r.error}`, now);
-      return retryLater(db, candidate, `opening: ${r.error}`);
+      return llmFailed(db, candidate, `opening: ${r.error}`, r, ai.llm);
     }
     const ruled = applyTextRules(textRuleObjects(ai.settings), { subject: "", body: r.value.opening });
     const opening = ruled.body.replace(/https?:\/\/\S+/g, "").replace(/\s{2,}/g, " ").trim();

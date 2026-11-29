@@ -61,7 +61,7 @@ export interface ChoosePick {
 export type ChooseResult =
   | { kind: "picked"; decision: ChooseDecision; pick: ChoosePick }
   | { kind: "none"; decision: ChooseDecision }
-  | { kind: "llm_error"; error: string; statusCode?: number | null; decision: ChooseDecision };
+  | { kind: "llm_error"; error: string; statusCode?: number | null; retryAfterMs?: number; decision: ChooseDecision };
 
 export interface ChooseInput {
   tenantId: string;
@@ -211,7 +211,7 @@ export async function runChoose(db: Db, input: ChooseInput): Promise<ChooseResul
       retryNote: rejected.length > 0 ? `Your previous answer "${rejected[rejected.length - 1]}" is not one of the candidates. Answer with one action_type from the list${allowNone ? ' or "none"' : ""}.` : undefined,
     });
     input.countCall?.(r.ok);
-    if (!r.ok) return { kind: "llm_error", error: r.error, statusCode: r.statusCode, decision: { ...base, choice: "none", reason: r.error } };
+    if (!r.ok) return { kind: "llm_error", error: r.error, statusCode: r.statusCode, retryAfterMs: r.retryAfterMs, decision: { ...base, choice: "none", reason: r.error } };
     const { choice, reason } = r.value;
     if (choice === "none" && allowNone) {
       return { kind: "none", decision: { ...base, choice: "none", reason, ...(rejected.length ? { rejected_answers: rejected } : {}) } };

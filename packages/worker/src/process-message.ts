@@ -14,7 +14,15 @@
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { storeFor } from "@claros/store";
 import type { ProcessMessageJobData } from "@claros/core";
-import { processOneContentMessage, type ContentCandidate, type LlmCallStats } from "./content.js";
+import {
+  isPaused,
+  pauseLlmWork,
+  processOneContentMessage,
+  settleLlmBackoff,
+  type ContentCandidate,
+  type ContentOutcome,
+  type LlmCallStats,
+} from "./content.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -26,7 +34,7 @@ export interface ProcessMessageResult {
   /** Whether the message was claimed (was still at pending_generation). */
   claimed: boolean;
   /** Outcome from content processing, if claimed. */
-  outcome?: "advanced" | "skipped" | "value_gated" | "failed" | "error" | "deferred";
+  outcome?: ContentOutcome;
   /** LLM calls made for the message, if claimed. */
   llm?: LlmCallStats;
 }
@@ -49,6 +57,11 @@ export async function handleProcessMessage(
   const { tenant_id: tenantId, message_id: messageId } = data;
   const now = new Date();
 
+  // The product's LLM work is paused (the provider failed transiently): leave
+  // the message at pending_generation; the content tick takes it after the pause.
+  const backoff = (await storeFor(db).workerContent.getLlmBackoff([tenantId]))[tenantId];
+  if (isPaused(backoff, now)) return { claimed: false };
+
   // Attempt to claim this single message (CAS: pending_generation -> generating)
   const row = await storeFor(db).workerProcessMessage.claimPendingGenerationMessage(tenantId, messageId, now);
 
@@ -70,5 +83,10 @@ export async function handleProcessMessage(
 
   const llm: LlmCallStats = { calls: 0, errors: 0 };
   const outcome = await processOneContentMessage(db, candidate, now, llm);
+  if (outcome === "llm_unavailable") {
+    await pauseLlmWork(db, tenantId, backoff, [candidate.id], llm, now);
+  } else {
+    await settleLlmBackoff(db, tenantId, backoff, llm);
+  }
   return { claimed: true, outcome, llm };
 }

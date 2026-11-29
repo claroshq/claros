@@ -17,7 +17,7 @@ import { buildDraftMessages, productSystemSuffix, type DraftPromptContext } from
 
 export type JsonCallResult<T> =
   | { ok: true; value: T; usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number } }
-  | { ok: false; error: string; statusCode?: number | null };
+  | { ok: false; error: string; statusCode?: number | null; retryAfterMs?: number };
 
 async function completeJson<T>(provider: LlmProvider, messages: ChatMessage[], schema: z.ZodType<T>, temperature: number): Promise<JsonCallResult<T>> {
   let raw: string;
@@ -31,6 +31,7 @@ async function completeJson<T>(provider: LlmProvider, messages: ChatMessage[], s
       ok: false,
       error: `LLM call failed: ${err instanceof Error ? err.message : String(err)}`,
       statusCode: err instanceof LlmProviderError ? err.statusCode : undefined,
+      retryAfterMs: err instanceof LlmProviderError ? err.retryAfterMs : undefined,
     };
   }
   let parsed: unknown;

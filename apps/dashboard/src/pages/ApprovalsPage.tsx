@@ -80,6 +80,7 @@ import {
   approveMessage,
   dismissMessage,
   fetchMessages,
+  fetchWaitingForDraft,
   rejectMessage,
   retryMessage,
   type Message,
@@ -91,7 +92,7 @@ import { Skeleton } from "../components/ui/skeleton.js";
 import { cn } from "../lib/utils.js";
 import { RevisePanel } from "../components/revise-panel.js";
 import { PersonCard, type PersonCardHandle } from "../components/person-card.js";
-import { groupFailures, nextSelection, parseView, sharedFlowId, type ApprovalsView, type FailureGroup } from "../approvals-model.js";
+import { groupFailures, llmBackoffNotice, nextSelection, parseView, sharedFlowId, type ApprovalsView, type FailureGroup } from "../approvals-model.js";
 
 /** How long an approve or reject can be undone before it is sent to the server. */
 const UNDO_MS = 5000;
@@ -1555,13 +1556,19 @@ export default function ApprovalsPage() {
     attention: (failed.data?.messages.length ?? 0) + (held.data?.messages.length ?? 0),
   };
 
-  // P5b: drafts held back because the product's daily LLM token budget is spent.
-  const waitingForBudget = useQuery({
-    queryKey: ["messages", "pending_generation", "llm_budget"],
-    queryFn: () => fetchMessages(undefined, "pending_generation"),
-    select: (page) => page.messages.filter((m) => m.status_reason === "llm_budget").length,
+  // Drafts held back: the product's daily LLM token budget is spent (P5b), or
+  // its LLM work is paused because the provider is rate limiting or down.
+  const waiting = useQuery({
+    queryKey: ["messages", "pending_generation", "waiting"],
+    queryFn: fetchWaitingForDraft,
+    select: (page) => ({
+      budget: page.messages.filter((m) => m.status_reason === "llm_budget").length,
+      backoff: llmBackoffNotice(page.messages.map((m) => m.status_reason)),
+    }),
     refetchInterval: 60_000,
   });
+  const waitingForBudget = waiting.data?.budget ?? 0;
+  const backoff = waiting.data?.backoff ?? null;
 
   function selectView(next: ApprovalsView) {
     setParams(next === "review" ? {} : { view: next }, { replace: true });
@@ -1630,9 +1637,21 @@ export default function ApprovalsPage() {
         </Button>
       </div>
 
-      {(waitingForBudget.data ?? 0) > 0 && (
+      {backoff && (
         <p className="mb-4 shrink-0 rounded-md border border-border bg-card px-4 py-3 text-body text-foreground" role="status">
-          {waitingForBudget.data} {waitingForBudget.data === 1 ? "draft waits" : "drafts wait"} for tomorrow&apos;s LLM budget (status reason{" "}
+          {backoff.count} {backoff.count === 1 ? "draft waits" : "drafts wait"}: the LLM provider is rate limiting or unavailable, so
+          drafting is paused until {backoff.until.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })} and then
+          resumes on its own. Each pause in a row is longer (5 to 60 minutes); nothing is lost and no retries are used up. Last
+          error: <span className="break-all text-muted-foreground">{backoff.error}</span>{" "}
+          <Link to="/settings/llm" className="text-accent-text hover:underline">
+            LLM settings
+          </Link>
+        </p>
+      )}
+
+      {waitingForBudget > 0 && (
+        <p className="mb-4 shrink-0 rounded-md border border-border bg-card px-4 py-3 text-body text-foreground" role="status">
+          {waitingForBudget} {waitingForBudget === 1 ? "draft waits" : "drafts wait"} for tomorrow&apos;s LLM budget (status reason{" "}
           <code className="font-mono text-small">llm_budget</code>): the product&apos;s daily token budget (settings.llm_daily_token_budget) is spent.
           They are drafted after midnight UTC.
         </p>

@@ -39,6 +39,8 @@ export interface DraftFailure {
    * permanent configuration faults (401/403/404) from transient ones.
    */
   statusCode?: number | null;
+  /** How long the provider asked to wait (Retry-After), when it said. */
+  retryAfterMs?: number;
 }
 
 export type DraftResult = DraftSuccess | DraftFailure;
@@ -84,6 +86,7 @@ export async function draft(
       ok: false,
       error: `LLM call failed: ${err instanceof Error ? err.message : String(err)}`,
       statusCode: err instanceof LlmProviderError ? err.statusCode : undefined,
+      retryAfterMs: err instanceof LlmProviderError ? err.retryAfterMs : undefined,
     };
   }
 
