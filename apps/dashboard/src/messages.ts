@@ -24,7 +24,6 @@ import {
   fetchHeldMessages,
   releaseMessage,
   dismissMessage,
-  retryMessage,
   editMessage,
   regenerateMessage,
   reviseMessage,
@@ -169,16 +168,6 @@ export function useDismissMessage() {
     mutationFn: (id: string) => dismissMessage(id),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: HELD_MESSAGES_QUERY_KEY });
-    },
-  });
-}
-
-/** Re-queue a generation-failed message after the fault is fixed. */
-export function useRetryMessage() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => retryMessage(id),
-    onSuccess: () => {
       void qc.invalidateQueries({ queryKey: FAILED_MESSAGES_QUERY_KEY });
     },
   });

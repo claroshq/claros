@@ -142,6 +142,26 @@ describe("approval actions", () => {
     expect((await a.inject({ method: "POST", url: `/v1/messages/${pending.messageId}/dismiss`, headers: bearer(key), payload: {} })).statusCode).toBe(409);
   });
 
+  it("dismisses a failed message out of Needs attention; retry clears the noted reason", async () => {
+    const a = await app();
+    const failed = await newMessage(db, p.tenantId, { status: "failed" });
+    await db.update(lifecycleMessages).set({ statusReason: "provider_error: bounced" }).where(eq(lifecycleMessages.id, failed.messageId));
+    expect((await a.inject({ method: "POST", url: `/v1/messages/${failed.messageId}/dismiss`, headers: cookieJson(p.memberCookie), payload: {} })).statusCode).toBe(200);
+    const d = await row(failed.messageId);
+    expect(d.status).toBe("cancelled");
+    expect(d.statusReason).toBe("dismissed");
+
+    const gen = await newMessage(db, p.tenantId, { status: "failed" });
+    await db.update(lifecycleMessages)
+      .set({ brainReasoning: "generation_failed: No draft after 4 attempts.", statusReason: "last_error: x", retryCount: 3 })
+      .where(eq(lifecycleMessages.id, gen.messageId));
+    expect((await a.inject({ method: "POST", url: `/v1/messages/${gen.messageId}/retry`, headers: bearer(key), payload: {} })).statusCode).toBe(200);
+    const r = await row(gen.messageId);
+    expect(r.status).toBe("pending_generation");
+    expect(r.statusReason).toBeNull();
+    expect(r.retryCount).toBe(0);
+  });
+
   it("excludes a person: suppression plus cancelled queue", async () => {
     const a = await app();
     const m1 = await newMessage(db, p.tenantId, { externalId: "exclude-me" });

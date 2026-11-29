@@ -9,6 +9,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { PgDb } from "./db.js";
 import { pgWriteOutbox } from "./outbox.js";
+import { LAST_ERROR_PREFIX } from "../areas/worker-reap.js";
 import type {
   WorkerReapedMessage,
   WorkerReapQueries,
@@ -32,6 +33,20 @@ function tenantFilterFor(tenantIds?: string[]): SQL {
   return tenantIds && tenantIds.length > 0
     ? sql`AND tenant_id IN (${sql.join(tenantIds.map((id) => sql`${id}`), sql`, `)})`
     : sql``;
+}
+
+/** SET fragment recording why a stuck message failed (see WorkerReapQueries.failStuckMessages). */
+function failReason(stuckStatus: WorkerReapStuckStatus): SQL {
+  if (stuckStatus === "sending") {
+    return sql`status_reason = COALESCE(status_reason, 'send_stuck: the transport never confirmed the send after ' || (retry_count + 1) || ' attempts')`;
+  }
+  return sql`
+    brain_reasoning = 'generation_failed: No draft after ' || (retry_count + 1) || ' attempts. ' ||
+      CASE WHEN status_reason LIKE ${LAST_ERROR_PREFIX + "%"}
+        THEN 'Last error: ' || substr(status_reason, ${LAST_ERROR_PREFIX.length + 1})
+        ELSE 'No error was recorded: the worker stopped during the attempt.'
+      END,
+    status_reason = NULL`;
 }
 
 export function pgWorkerReap(db: PgDb): WorkerReapQueries {
@@ -64,6 +79,7 @@ export function pgWorkerReap(db: PgDb): WorkerReapQueries {
           UPDATE lifecycle_messages
           SET
             status = 'failed',
+            ${failReason(stuckStatus)},
             updated_at = ${now}
           WHERE status = ${STATUS_LITERAL[stuckStatus]}
             AND updated_at < ${threshold}

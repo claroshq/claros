@@ -103,6 +103,14 @@ export interface WorkerContentQueries extends ContactConditionQueries {
   /** Active pinned entries, oldest first. */
   listPinnedKb(tenantId: string): Promise<WorkerContentKbEntry[]>;
   /**
+   * Note why an attempt failed transiently (status_reason 'last_error: ...')
+   * while the message stays at 'generating' or 'awaiting_content' for the reaper to retry. When the
+   * retries run out the reaper records this as the failure reason. Leaves
+   * updated_at alone so stuck detection is not delayed; a no-op when the row
+   * has moved on.
+   */
+  noteLastError(messageId: string, error: string): Promise<void>;
+  /**
    * Fail a drafted message that a post-draft check blocked (G19: status_reason
    * 'link_not_allowed' or 'text_rule_forbidden'), keeping the draft for
    * review. CAS from `fromStatus`.

@@ -22,8 +22,11 @@
  *     Resetting to 'pending_generation' re-enters the full pipeline: the fresh
  *     run will re-decide and re-draft. The same retry ceiling applies so a
  *     permanently failing message still terminates rather than looping.
- *   - retry_count >= MAX_RETRY_COUNT (3): set to 'failed' (terminal). Logged
- *     for observability; no alerting system exists yet.
+ *   - retry_count >= MAX_RETRY_COUNT (3): set to 'failed' (terminal), with
+ *     the reason recorded for the dashboard's Needs attention list: a stalled
+ *     generation gets 'generation_failed: ...' naming the last error the
+ *     content worker noted (and can be retried), a stalled send gets
+ *     status_reason 'send_stuck: ...'.
  *
  * Concurrency with drain:
  *   All writes use CAS (updated_at < threshold AND status = expected). If drain

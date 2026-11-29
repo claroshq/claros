@@ -4,6 +4,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { flows as flowsT, lifecycleMessages as messagesT, tenants as tenantsT, kbEntries as kbT } from "@claros/db/schema";
 import type { PgDb } from "./db.js";
+import { LAST_ERROR_PREFIX } from "../areas/worker-reap.js";
 import type { OutboxEntry } from "../areas/shared-outbox.js";
 import { pgContactConditions } from "./contact-conditions.js";
 import type { WorkerContentKbEntry } from "../areas/worker-content.js";
@@ -113,6 +114,13 @@ export function pgWorkerContent(db: PgDb): WorkerContentQueries {
           AND status = ${fromStatus}
         RETURNING id
       `)).rows.length > 0);
+    },
+
+    async noteLastError(messageId, error) {
+      await db.execute(sql`
+        UPDATE lifecycle_messages SET status_reason = ${LAST_ERROR_PREFIX + error}
+        WHERE id = ${messageId} AND status IN ('generating', 'awaiting_content')
+      `);
     },
 
     async markSkipped(messageId, reasoning, now) {

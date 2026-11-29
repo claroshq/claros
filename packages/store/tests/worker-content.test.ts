@@ -103,6 +103,20 @@ for (const factory of testBackends()) {
       expect((await getMessage(b, awaiting)).status).toBe("failed");
     });
 
+    it("noteLastError notes the error on a message still being generated, leaving status and updated_at", async () => {
+      const t = await b.newTenant();
+      const OLD = new Date("2001-01-01T00:00:00.000Z");
+      const gen = await seedMessage(b, { tenantId: t, status: "generating", updatedAt: OLD });
+      const awaiting = await seedMessage(b, { tenantId: t, status: "awaiting_content", updatedAt: OLD });
+      const moved = await seedMessage(b, { tenantId: t, status: "pending_approval", updatedAt: OLD });
+      await b.store.workerContent.noteLastError(gen, "decide: LLM provider returned 503");
+      await b.store.workerContent.noteLastError(awaiting, "draft: invalid output");
+      await b.store.workerContent.noteLastError(moved, "late");
+      expect(await getMessage(b, gen)).toMatchObject({ status: "generating", statusReason: "last_error: decide: LLM provider returned 503", updatedAt: OLD });
+      expect((await getMessage(b, awaiting)).statusReason).toBe("last_error: draft: invalid output");
+      expect((await getMessage(b, moved)).statusReason).toBeNull();
+    });
+
     it("markSkipped is a CAS generating -> skipped", async () => {
       const t = await b.newTenant();
       const id = await seedMessage(b, { tenantId: t, status: "generating" });

@@ -49,7 +49,7 @@ import {
   REVISION_MAX_CHARS,
   regenerateMessage,
   releaseValueGated,
-  dismissValueGated,
+  dismissMessage,
   rejectMessage,
   rejectMessages,
   unapproveMessage,
@@ -423,11 +423,13 @@ export default function messagesRoutes() {
   /**
    * POST /v1/messages/:id/dismiss
    *
-   * value_gated -> cancelled (terminal): the held draft is not wanted.
-   * Already cancelled answers 200; any other status 409.
+   * value_gated or failed -> cancelled (terminal, status_reason 'dismissed'):
+   * a held draft that is not wanted, or a failure that needs no retry. The
+   * message leaves Needs attention. Already cancelled answers 200; any other
+   * status 409.
    */
   router.post("/:id/dismiss", "member", allowAdminKey("messages"), async (c) => {
-    const r = await dismissValueGated(serviceContext(c), c.req.param("id")!);
+    const r = await dismissMessage(serviceContext(c), c.req.param("id")!);
     if (r.kind === "ok") return c.json({ message: "Message dismissed.", id: r.id, status: "cancelled" });
     if (r.kind === "already") return c.json({ message: "Message already cancelled.", id: r.id, status: r.status });
     return actionError(c, r, "dismiss");

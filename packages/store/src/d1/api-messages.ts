@@ -278,10 +278,15 @@ export function d1ApiMessages(db: D1Db): ApiMessagesQueries {
       return moved.length > 0;
     },
 
+    async dismissFailed({ tenantId, messageId, actor, now }) {
+      const moved = await transition(tenantId, [messageId], "failed", { status: "cancelled", statusReason: "dismissed", rejectedBy: actor, updatedAt: now }, now, null);
+      return moved.length > 0;
+    },
+
     async requeueFailedGeneration({ tenantId, messageId, now }) {
       const rows = await db.all<{ id: string }>(sql`
         UPDATE lifecycle_messages
-        SET status = 'pending_generation', retry_count = 0, updated_at = ${now.getTime()}
+        SET status = 'pending_generation', retry_count = 0, status_reason = NULL, updated_at = ${now.getTime()}
         WHERE id = ${messageId}
           AND tenant_id = ${tenantId}
           AND status = 'failed'

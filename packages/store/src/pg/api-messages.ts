@@ -160,10 +160,15 @@ export function pgApiMessages(db: PgDb): ApiMessagesQueries {
       return moved.length > 0;
     },
 
+    async dismissFailed({ tenantId, messageId, actor, now }) {
+      const moved = await transition(tenantId, [messageId], "failed", sql`status = 'cancelled', status_reason = 'dismissed', rejected_by = ${actor}, updated_at = ${now}`, now, null);
+      return moved.length > 0;
+    },
+
     async requeueFailedGeneration({ tenantId, messageId, now }) {
       const casResult = await db.execute<{ id: string }>(sql`
         UPDATE lifecycle_messages
-        SET status = 'pending_generation', retry_count = 0, updated_at = ${now}
+        SET status = 'pending_generation', retry_count = 0, status_reason = NULL, updated_at = ${now}
         WHERE id = ${messageId}
           AND tenant_id = ${tenantId}
           AND status = 'failed'

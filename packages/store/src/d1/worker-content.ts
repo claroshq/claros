@@ -12,6 +12,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { contacts, flows, flowMemberships, lifecycleMessages, templates, tenants, kbEntries } from "@claros/db/schema-sqlite";
 import type { D1Db } from "./db.js";
+import { LAST_ERROR_PREFIX } from "../areas/worker-reap.js";
 import type { OutboxEntry } from "../areas/shared-outbox.js";
 import { d1ContactConditions } from "./contact-conditions.js";
 import type { WorkerContentKbEntry } from "../areas/worker-content.js";
@@ -111,6 +112,13 @@ export function d1WorkerContent(db: D1Db): WorkerContentQueries {
 
     markFailed(messageId, fromStatus, reasoning, now, events) {
       return cas(messageId, fromStatus, { status: "failed", brainReasoning: reasoning, updatedAt: now }, events, now);
+    },
+
+    async noteLastError(messageId, error) {
+      await db.run(sql`
+        UPDATE lifecycle_messages SET status_reason = ${LAST_ERROR_PREFIX + error}
+        WHERE id = ${messageId} AND status IN ('generating', 'awaiting_content')
+      `);
     },
 
     markSkipped(messageId, reasoning, now) {

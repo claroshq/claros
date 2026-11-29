@@ -8,7 +8,8 @@ import { and, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { lifecycleMessages } from "@claros/db/schema-sqlite";
 import type { D1Db } from "./db.js";
 import { d1OutboxEndpoints, d1OutboxInserts } from "./outbox.js";
-import type { WorkerReapQueries, WorkerReapStuckInput } from "../areas/worker-reap.js";
+import { LAST_ERROR_PREFIX } from "../areas/worker-reap.js";
+import type { WorkerReapQueries, WorkerReapStuckInput, WorkerReapStuckStatus } from "../areas/worker-reap.js";
 
 /** Optional tenant scope; the list is bound as one JSON array to stay under D1's parameter limit. */
 function tenantFilterFor(tenantIds?: string[]): SQL | undefined {
@@ -22,6 +23,23 @@ function stuck({ stuckStatus, threshold, tenantIds }: WorkerReapStuckInput): SQL
   const tenantFilter = tenantFilterFor(tenantIds);
   if (tenantFilter) conds.push(tenantFilter);
   return conds;
+}
+
+/** Columns recording why a stuck message failed (see WorkerReapQueries.failStuckMessages). */
+function failReason(stuckStatus: WorkerReapStuckStatus): { statusReason: string; brainReasoning?: string } {
+  if (stuckStatus === "sending") {
+    return {
+      statusReason: sql`COALESCE(status_reason, 'send_stuck: the transport never confirmed the send after ' || (retry_count + 1) || ' attempts')` as unknown as string,
+    };
+  }
+  return {
+    brainReasoning: sql`'generation_failed: No draft after ' || (retry_count + 1) || ' attempts. ' ||
+      CASE WHEN status_reason LIKE ${LAST_ERROR_PREFIX + "%"}
+        THEN 'Last error: ' || substr(status_reason, ${LAST_ERROR_PREFIX.length + 1})
+        ELSE 'No error was recorded: the worker stopped during the attempt.'
+      END` as unknown as string,
+    statusReason: null as unknown as string,
+  };
 }
 
 export function d1WorkerReap(db: D1Db): WorkerReapQueries {
@@ -41,7 +59,7 @@ export function d1WorkerReap(db: D1Db): WorkerReapQueries {
     async failStuckMessages(input) {
       const rows = await db
         .update(lifecycleMessages)
-        .set({ status: "failed", updatedAt: input.now })
+        .set({ status: "failed", updatedAt: input.now, ...failReason(input.stuckStatus) })
         .where(and(...stuck(input), gte(lifecycleMessages.retryCount, input.maxRetryCount)))
         .returning({ id: lifecycleMessages.id, tenant_id: lifecycleMessages.tenantId });
       // P5b: message.failed per failed message. D1 has no interactive
