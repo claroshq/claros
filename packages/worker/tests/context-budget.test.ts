@@ -657,9 +657,9 @@ describe("applyBudgetForBothPaths", () => {
     }
   });
 
-  it("decide path is larger than draft path for the same data (system prompt difference)", () => {
-    // With identical user data, decide estimate should be > draft estimate
-    // because the decide system prompt is longer.
+  it("each path is estimated with its own system prompt for the same data", () => {
+    // The two paths share the user data but not the system prompt, so each
+    // estimate must come from its own assembled messages.
     const ctx = makeCtx({
       kb_context: chars(20),
       behavior: { recent_events: ["event_a"], most_used_features: ["feat_x"] },
@@ -670,8 +670,9 @@ describe("applyBudgetForBothPaths", () => {
     const decideCtx = draftContextToDecideContext(ctx, "nurture_value");
     const decideEstimate = estimateDecideTokens(decideCtx);
 
-    // Decide should be larger because its system prompt is longer
-    expect(decideEstimate).toBeGreaterThan(draftEstimate);
+    expect(draftEstimate).toBe(estimateTokensFromMessages(buildDraftMessages(ctx)));
+    expect(decideEstimate).toBe(estimateTokensFromMessages(buildDecideMessages(decideCtx)));
+    expect(decideEstimate).not.toBe(draftEstimate);
   });
 
   it("a context that fits draft but not decide triggers truncation (decide is the constraint)", () => {

@@ -8,7 +8,7 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ### Changed
 
-- AI-drafted subjects are written in sentence case by default. The drafter could return an all-lowercase subject ("a tip for selling into funded companies, Sam") while the body was cased normally. The draft prompt now asks for a capital first letter with proper names kept as written; a step instruction or the product guidelines can still ask for another style. No API or config change.
+- The drafter knows common email practice out of the box. The draft prompt has a short list of email defaults: subjects in sentence case (the model could return an all-lowercase subject), under about 50 characters, without the reader's name, a fake "Re:" or fake urgency; bodies with one point and at most one call to action, short paragraphs, descriptive link text and no leftover placeholders such as `[Name]`. They are defaults: a step instruction, `settings.brain.guidelines` or a writing rule in `settings.brain.text_rules` wins where it says otherwise. Revisions use the same prompt. No API or config change. See [Flows](docs/guide/FLOWS.md#email-defaults).
 
 ## [0.17.0] - 2026-11-28
 
