@@ -36,7 +36,10 @@
  *       malformed request): 400/401/403/404/422
  *   Transient - left at the current status for reap, which retries with a
  *   ceiling (MAX_RETRY_COUNT) and then marks 'failed': network errors, 429,
- *   5xx, invalid LLM output, CAS races, process crashes.
+ *   5xx, invalid LLM output, CAS races, process crashes. Each transient
+ *   error is noted on the row (status_reason 'last_error: ...'); when the
+ *   retries run out, reap records it as 'generation_failed: ...' so the
+ *   failure says what went wrong and can be retried like a permanent one.
  *
  * 'failed', 'value_gated' and 'skipped' are terminal and are NOT recovered
  * by reap. A generation_failed message can be re-queued by the operator via
@@ -301,6 +304,21 @@ async function failPermanently(
 }
 
 /**
+ * A transient failure: the message stays where it is for reap to retry, and
+ * the error is noted on the row (status_reason 'last_error: ...') so that the
+ * failure reap records when the retries run out says what went wrong.
+ */
+async function retryLater(db: Db, candidate: ContentCandidate, error: string): Promise<ContentOutcome> {
+  console.warn(`[content] message ${candidate.id} (tenant ${candidate.tenantId}): attempt failed, reap retries it: ${error}`);
+  try {
+    await storeFor(db).workerContent.noteLastError(candidate.id, error.slice(0, 500));
+  } catch {
+    // Noting the error is best effort; the retry does not depend on it.
+  }
+  return "error";
+}
+
+/**
  * Process a single claimed message through the full Brain pipeline:
  *   1. Resolve the tenant's LLM provider.
  *   2. Call decide() - branch on the action.
@@ -333,7 +351,7 @@ export async function processOneContentMessage(
     const assembled = await assembleContext(db, candidate, now);
     if (assembled === null) {
       // Contact not found - data integrity issue. Leave at generating for reap.
-      return "error";
+      return retryLater(db, candidate, "the contact of this message was not found");
     }
 
     // 1b. Template path: if the step carries a template_ref, render the
@@ -382,7 +400,7 @@ export async function processOneContentMessage(
     // eligible candidate or none.
     if (step?.type === "choose" && info) {
       const contact = await storeFor(db).workerContent.getTemplateContact(candidate.tenantId, candidate.contactId);
-      if (contact === null) return "error";
+      if (contact === null) return retryLater(db, candidate, "the contact of this message was not found");
       const r = await runChoose(db, {
         tenantId: candidate.tenantId,
         contactId: candidate.contactId,
@@ -415,7 +433,7 @@ export async function processOneContentMessage(
       };
       if (r.kind === "llm_error") {
         if (isPermanentLlmFailure(r.statusCode)) return failPermanently(db, candidate, "generating", `choose: ${r.error}`, now);
-        return "error";
+        return retryLater(db, candidate, `choose: ${r.error}`);
       }
       if (r.kind === "none") {
         await storeFor(db).workerContent.saveMessageMeta({ tenantId: candidate.tenantId, messageId: candidate.id, meta: { chooseDecision: r.decision }, events: decided });
@@ -448,7 +466,7 @@ export async function processOneContentMessage(
     // 1b. Context-fetch hook (G11): call the step's data sources first.
     if (eff.context && eff.context.length > 0 && info) {
       const contact = await storeFor(db).workerContent.getTemplateContact(candidate.tenantId, candidate.contactId);
-      if (contact === null) return "error";
+      if (contact === null) return retryLater(db, candidate, "the contact of this message was not found");
       const r = await fetchStepContext({
         settings: info.settings,
         product: info.tenantSlug,
@@ -467,8 +485,7 @@ export async function processOneContentMessage(
           return won ? "skipped" : "error";
         }
         // defer: leave the message at 'generating'; reap retries it later.
-        console.warn(`[content] message ${candidate.id}: context deferred: ${r.error}`);
-        return "error";
+        return retryLater(db, candidate, `context_error: ${r.error}`);
       }
       await storeFor(db).workerContent.saveMessageMeta({ tenantId: candidate.tenantId, messageId: candidate.id, meta: { contextSnapshot: r.snapshot } });
       if (r.empty && (eff.on_empty ?? "send") === "skip") {
@@ -481,7 +498,7 @@ export async function processOneContentMessage(
     // 1c. Knowledge base selection (G18): the entry this message is about.
     if (eff.kb_select) {
       const contact = await storeFor(db).workerContent.getTemplateContact(candidate.tenantId, candidate.contactId);
-      if (contact === null) return "error";
+      if (contact === null) return retryLater(db, candidate, "the contact of this message was not found");
       const entry = await selectKbEntry(db, {
         tenantId: candidate.tenantId,
         contactId: candidate.contactId,
@@ -628,7 +645,7 @@ export async function processOneContentMessage(
           return failPermanently(db, candidate, "generating", `decide: ${decideResult.error}`, now);
         }
         // Transient LLM error or invalid output - leave at generating for reap.
-        return "error";
+        return retryLater(db, candidate, `decide: ${decideResult.error}`);
       }
       decision = decideResult.decision;
     }
@@ -672,7 +689,7 @@ export async function processOneContentMessage(
         return failPermanently(db, candidate, "awaiting_content", `draft: ${draftResult.error}`, now);
       }
       // Transient LLM error or invalid output - leave at awaiting_content for reap.
-      return "error";
+      return retryLater(db, candidate, `draft: ${draftResult.error}`);
     }
 
     let { subject, body_markdown } = draftResult.draft;
@@ -742,7 +759,7 @@ export async function processOneContentMessage(
       }
       // Gate call error (transient LLM failure, parse failure).
       // Leave at awaiting_content for reap; do NOT mark value_gated.
-      return "error";
+      return retryLater(db, candidate, `assess: ${assessResult.error}`);
     }
 
     const approvalMode = (await storeFor(db).workerContent.getFlowApprovalMode(candidate.flowId)) ?? "require";
@@ -811,9 +828,9 @@ export async function processOneContentMessage(
     }
 
     return "advanced";
-  } catch {
+  } catch (err) {
     // On any error, leave the message at its current status for reap recovery.
-    return "error";
+    return retryLater(db, candidate, `unexpected error: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 
@@ -860,7 +877,7 @@ async function processTemplateMessage(
   const contact = await storeFor(db).workerContent.getTemplateContact(candidate.tenantId, candidate.contactId);
 
   if (contact === null) {
-    return "error"; // Contact not found - integrity issue
+    return retryLater(db, candidate, "the contact of this message was not found");
   }
 
   const tenantName = (await storeFor(db).workerContent.getTenantName(candidate.tenantId)) ?? "Unknown";
@@ -877,7 +894,7 @@ async function processTemplateMessage(
     ai.countCall(r.ok);
     if (!r.ok) {
       if (isPermanentLlmFailure(r.statusCode)) return failPermanently(db, candidate, "generating", `opening: ${r.error}`, now);
-      return "error";
+      return retryLater(db, candidate, `opening: ${r.error}`);
     }
     const ruled = applyTextRules(textRuleObjects(ai.settings), { subject: "", body: r.value.opening });
     const opening = ruled.body.replace(/https?:\/\/\S+/g, "").replace(/\s{2,}/g, " ").trim();

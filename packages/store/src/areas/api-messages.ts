@@ -155,7 +155,9 @@ export interface ApiMessagesQueries {
   releaseValueGated(input: { tenantId: string; messageId: string; now: Date; outbox: OutboxEntry[] }): Promise<boolean>;
   /** CAS value_gated -> cancelled; status_reason 'dismissed', rejected_by = actor. */
   dismissValueGated(input: { tenantId: string; messageId: string; actor: string; now: Date }): Promise<boolean>;
-  /** CAS failed (generation_failed) -> pending_generation with retry_count reset; true when this call made the transition. */
+  /** CAS failed -> cancelled (status_reason 'dismissed'): the failure is acknowledged and leaves Needs attention; true when this call made the transition. */
+  dismissFailed(input: { tenantId: string; messageId: string; actor: string; now: Date }): Promise<boolean>;
+  /** CAS failed (generation_failed) -> pending_generation with retry_count and status_reason reset; true when this call made the transition. */
   requeueFailedGeneration(input: { tenantId: string; messageId: string; now: Date }): Promise<boolean>;
   /** Status and content of a tenant's message, or null when it does not exist. */
   getMessageContent(input: { tenantId: string; messageId: string }): Promise<{

@@ -227,10 +227,16 @@ export async function releaseValueGated(ctx: ServiceContext, id: string): Promis
   return { kind: "ok", id, status: "pending_approval" };
 }
 
-/** value_gated -> cancelled: the held draft is not wanted. */
-export async function dismissValueGated(ctx: ServiceContext, id: string): Promise<MessageActionResult> {
+/**
+ * value_gated or failed -> cancelled (status_reason 'dismissed'): a held
+ * draft that is not wanted, or a failure that was read and needs no retry.
+ * Either way the message leaves Needs attention.
+ */
+export async function dismissMessage(ctx: ServiceContext, id: string): Promise<MessageActionResult> {
   if (!isUuid(id)) return { kind: "not_found", id };
-  if (await storeFor(ctx.db).apiMessages.dismissValueGated({ tenantId: ctx.tenant.id, messageId: id, actor: actorOf(ctx.tenant), now: new Date() })) {
+  const input = { tenantId: ctx.tenant.id, messageId: id, actor: actorOf(ctx.tenant), now: new Date() };
+  const store = storeFor(ctx.db).apiMessages;
+  if ((await store.dismissValueGated(input)) || (await store.dismissFailed(input))) {
     return { kind: "ok", id, status: "cancelled" };
   }
   return settle(ctx, id, "cancelled");

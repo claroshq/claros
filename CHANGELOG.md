@@ -6,6 +6,16 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+### Fixed
+
+- Needs attention says why a message failed and lets you clear it. A message whose drafting kept failing on a temporary LLM error (rate limit, provider outage, unreadable output) used to fail after its retries with no reason, showed "Send failed permanently after retries." although nothing was ever sent, and could not be retried or removed. Each failed attempt now notes its error, and the message fails as `generation_failed: No draft after 4 attempts. Last error: ...`, which can be retried. A send the transport never confirmed fails with `status_reason` `send_stuck: ...`. A migration marks earlier failures of this kind (failed, never drafted, no reason) as drafting failures, so they can be retried or dismissed too.
+- Needs attention shows the recorded reason of a failed send (`provider_error: ...`, `transport_policy`) instead of the AI's reason for writing the email, and lists every failed message: it used to stop at the first 50.
+
+### Added
+
+- Needs attention groups failed messages by where they stopped (drafting or sending) and by reason, says what to do and links the settings page that usually fixes it, with **Retry all** and **Dismiss all** per group and **Retry** and **Dismiss** per message. Recipients link to their profile.
+- `POST /v1/messages/:id/dismiss` also takes a `failed` message (to `cancelled`, reason `dismissed`), so a failure that needs no retry leaves Needs attention. `POST /v1/messages/:id/retry` clears the message's `status_reason`.
+
 ### Changed
 
 - The drafter knows common email practice out of the box. The draft prompt has a short list of email defaults: subjects in sentence case (the model could return an all-lowercase subject), under about 50 characters, without the reader's name, a fake "Re:" or fake urgency; bodies with one point and at most one call to action, short paragraphs, descriptive link text and no leftover placeholders such as `[Name]`. They are defaults: a step instruction, `settings.brain.guidelines` or a writing rule in `settings.brain.text_rules` wins where it says otherwise. Revisions use the same prompt. No API or config change. See [Flows](docs/guide/FLOWS.md#email-defaults).

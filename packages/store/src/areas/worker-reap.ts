@@ -38,6 +38,16 @@ export interface WorkerReapQueries {
   retryStuckMessages(
     input: WorkerReapStuckInput & { retryStatus: WorkerReapRetryStatus },
   ): Promise<WorkerReapedMessage[]>;
-  /** CAS stuckStatus -> failed for stuck messages at or above maxRetryCount. Returns the rows this call updated. */
+  /**
+   * CAS stuckStatus -> failed for stuck messages at or above maxRetryCount.
+   * The reason is recorded where the dashboard shows it: a stalled generation
+   * gets brain_reasoning 'generation_failed: ...' with the last error the
+   * content worker noted (status_reason 'last_error: ...'), which makes it
+   * retryable; a stalled send gets status_reason 'send_stuck: ...' unless a
+   * reason is already there. Returns the rows this call updated.
+   */
   failStuckMessages(input: WorkerReapStuckInput): Promise<WorkerReapedMessage[]>;
 }
+
+/** status_reason prefix the content worker writes when an attempt fails transiently (the reaper retries it). */
+export const LAST_ERROR_PREFIX = "last_error: ";

@@ -1210,6 +1210,8 @@ describe("content generation worker", () => {
       // Must NOT be value_gated - must be at awaiting_content for reap
       expect(msg.status).not.toBe("value_gated");
       expect(msg.status).toBe("awaiting_content");
+      // The error is noted for the failure reap records if the retries run out.
+      expect(msg.statusReason).toBe("last_error: assess: LLM call failed: rate limited");
     });
 
     it("three-path budget: assess call is checked after draft and does not prevent pending_approval when within budget", async () => {

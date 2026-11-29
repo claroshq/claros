@@ -526,14 +526,35 @@ export async function fetchMessages(after?: string, status?: string): Promise<Me
   return res.json() as Promise<MessagesPage>;
 }
 
-/** GET /v1/messages?status=failed - generation/send failures needing attention. */
-export async function fetchFailedMessages(): Promise<MessagesPage> {
-  return fetchMessages(undefined, "failed");
+/**
+ * Every message in a status, following the cursor (200 per page, at most
+ * 5000). Needs attention lists and counts all of them: a first page of 50
+ * would hide the rest and undercount the badge.
+ */
+async function fetchAllMessages(status: string): Promise<MessagesPage> {
+  const messages: Message[] = [];
+  let after: string | undefined;
+  for (let page = 0; page < 25; page++) {
+    const params = new URLSearchParams({ status, limit: "200" });
+    if (after) params.set("after", after);
+    const res = await apiFetch(`/v1/messages?${params.toString()}`);
+    if (!res.ok) throw new Error(`/v1/messages returned ${res.status}`);
+    const body = (await res.json()) as MessagesPage;
+    messages.push(...body.messages);
+    if (!body.next_cursor) return { ...body, messages, next_cursor: null };
+    after = body.next_cursor;
+  }
+  return { messages, next_cursor: after ?? null };
 }
 
-/** GET /v1/messages?status=value_gated - drafts the value gate held (flows that send without review). */
+/** GET /v1/messages?status=failed - generation/send failures needing attention, all pages. */
+export async function fetchFailedMessages(): Promise<MessagesPage> {
+  return fetchAllMessages("failed");
+}
+
+/** GET /v1/messages?status=value_gated - drafts the value gate held (flows that send without review), all pages. */
 export async function fetchHeldMessages(): Promise<MessagesPage> {
-  return fetchMessages(undefined, "value_gated");
+  return fetchAllMessages("value_gated");
 }
 
 /** POST /v1/messages/:id/release - send a held draft to review. */
@@ -541,7 +562,7 @@ export async function releaseMessage(id: string): Promise<void> {
   return messageAction(id, "release");
 }
 
-/** POST /v1/messages/:id/dismiss - drop a held draft. */
+/** POST /v1/messages/:id/dismiss - drop a held draft or a failed message (-> cancelled). */
 export async function dismissMessage(id: string): Promise<void> {
   return messageAction(id, "dismiss");
 }

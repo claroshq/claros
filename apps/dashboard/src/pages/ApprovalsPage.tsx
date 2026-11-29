@@ -58,7 +58,6 @@ import {
   useBulkApproveMessages,
   useBulkRejectMessages,
   useFailedMessages,
-  useRetryMessage,
   useHeldMessages,
   useReleaseMessage,
   useDismissMessage,
@@ -73,13 +72,16 @@ import {
   useUnapproveMessage,
   removeFromQueue,
   MESSAGES_QUERY_KEY,
+  FAILED_MESSAGES_QUERY_KEY,
 } from "../messages.js";
 import { useFlows } from "../flows.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   approveMessage,
+  dismissMessage,
   fetchMessages,
   rejectMessage,
+  retryMessage,
   type Message,
   type MessageActionError,
 } from "../api.js";
@@ -89,7 +91,7 @@ import { Skeleton } from "../components/ui/skeleton.js";
 import { cn } from "../lib/utils.js";
 import { RevisePanel } from "../components/revise-panel.js";
 import { PersonCard, type PersonCardHandle } from "../components/person-card.js";
-import { nextSelection, parseView, sharedFlowId, type ApprovalsView } from "../approvals-model.js";
+import { groupFailures, nextSelection, parseView, sharedFlowId, type ApprovalsView, type FailureGroup } from "../approvals-model.js";
 
 /** How long an approve or reject can be undone before it is sent to the server. */
 const UNDO_MS = 5000;
@@ -1291,15 +1293,17 @@ function ApprovedView() {
  *   review. They can be sent to review (the reason travels with them) or
  *   dismissed. Flows that need approval never hold a draft; the gate's
  *   objection shows on the draft in the queue instead.
- * - 'failed': generation faults (no LLM configured, bad key, unknown model)
- *   and exhausted send retries. Generation failures can be re-queued once
- *   the fault is fixed.
+ * - 'failed': generation faults (no LLM configured, bad key, unknown model,
+ *   transient LLM errors that ran out of retries) and send failures. They are
+ *   grouped by stage and reason, each group says what to do, and one action
+ *   covers the whole group: Retry re-runs generation, Dismiss acknowledges the
+ *   failure (cancelled). Either way the message leaves the list, so working
+ *   through it ends at "Nothing needs attention".
  * The reason recorded by the worker is shown verbatim.
  */
 function AttentionView() {
   const failed = useFailedMessages();
   const held = useHeldMessages();
-  const retry = useRetryMessage();
   const release = useReleaseMessage();
   const dismiss = useDismissMessage();
   const flowsQuery = useFlows();
@@ -1311,9 +1315,10 @@ function AttentionView() {
   }, [flowsQuery.data]);
 
   const items = failed.data?.messages ?? [];
+  const groups = useMemo(() => groupFailures(items), [items]);
   const heldItems = held.data?.messages ?? [];
   const loading = failed.isLoading || held.isLoading;
-  const actionError = [retry, release, dismiss].find((m) => m.isError)?.error;
+  const actionError = [release, dismiss].find((m) => m.isError)?.error;
 
   if (!loading && items.length + heldItems.length === 0) {
     return (
@@ -1366,42 +1371,159 @@ function AttentionView() {
           </ul>
         </ListCard>
       )}
-      {items.length > 0 && (
-        <ListCard
-          intro={
-            <>
-              <span className="font-medium text-foreground">Failed.</span> These messages stopped permanently. The reason is recorded on
-              each; fix the cause, then retry generation failures.
-            </>
-          }
-        >
-          <ul className="divide-y divide-border">
-            {items.map((m) => {
-              const retryable = m.brain_reasoning?.startsWith("generation_failed:") ?? false;
-              return (
-                <li key={m.id} className="flex items-start justify-between gap-4 py-3.5">
-                  <div className="min-w-0">
-                    <p className="text-body font-medium text-foreground">
-                      {flowNames.get(m.flow_id) ?? "Unknown flow"}
-                      <span className="ml-2 text-small font-normal text-muted-foreground">to {contactLabel(m)}</span>
-                    </p>
-                    <p className="mt-0.5 text-body text-muted-foreground">{m.brain_reasoning ?? "Send failed permanently after retries."}</p>
-                    <p className="mt-0.5 font-mono text-small text-subtle-foreground">{formatDate(m.updated_at)}</p>
-                  </div>
-                  {retryable && (
-                    <Button variant="outline" size="sm" onClick={() => retry.mutate(m.id)} disabled={retry.isPending}>
-                      Retry generation
-                    </Button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </ListCard>
-      )}
+      {groups.map((g) => (
+        <FailureGroupCard key={g.key} group={g} flowNames={flowNames} />
+      ))}
       {actionError != null && (
         <p className="text-body text-danger">
           {actionError instanceof Error ? actionError.message : ((actionError as { message?: string }).message ?? "The action failed.")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Messages a failure group lists before "Show all". */
+const GROUP_PREVIEW = 5;
+
+/** Run `action` over `ids`, four at a time, reporting progress; resolves to the errors. */
+async function runEach(ids: string[], action: (id: string) => Promise<void>, onDone: () => void): Promise<string[]> {
+  const errors: string[] = [];
+  let next = 0;
+  const lane = async () => {
+    while (next < ids.length) {
+      const id = ids[next++]!;
+      try {
+        await action(id);
+      } catch (err) {
+        errors.push(err instanceof Error ? err.message : actionErrorText(err));
+      }
+      onDone();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, ids.length) }, lane));
+  return errors;
+}
+
+/**
+ * Failed messages that share a stage and reason: the reason, what to do,
+ * the settings page that usually fixes it, an action for the whole group,
+ * and each message with its own Retry or Dismiss.
+ */
+function FailureGroupCard({ group, flowNames }: { group: FailureGroup<Message>; flowNames: Map<string, string> }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState<{ verb: string; done: number; total: number } | null>(null);
+  const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const { info, items } = group;
+  const count = items.length;
+  const plural = count === 1 ? "message" : "messages";
+
+  const run = async (ids: string[], kind: "retry" | "dismiss") => {
+    if (kind === "dismiss" && ids.length > 1 && !window.confirm(`Dismiss ${ids.length} failed messages? They will not be sent.`)) return;
+    setError(null);
+    setPendingIds((cur) => new Set([...cur, ...ids]));
+    if (ids.length > 1) setBusy({ verb: kind === "retry" ? "Retrying" : "Dismissing", done: 0, total: ids.length });
+    const errors = await runEach(ids, kind === "retry" ? retryMessage : dismissMessage, () =>
+      setBusy((b) => (b ? { ...b, done: b.done + 1 } : b)),
+    );
+    setBusy(null);
+    setPendingIds((cur) => new Set([...cur].filter((id) => !ids.includes(id))));
+    if (errors.length > 0) {
+      setError(`${errors.length} of ${ids.length} could not be ${kind === "retry" ? "retried" : "dismissed"}: ${errors[0]}`);
+    }
+    await qc.invalidateQueries({ queryKey: FAILED_MESSAGES_QUERY_KEY });
+    if (kind === "retry") void qc.invalidateQueries({ queryKey: MESSAGES_QUERY_KEY, exact: true });
+  };
+
+  const ids = items.map((m) => m.id);
+  return (
+    <div className="rounded-lg border border-border bg-card shadow-card">
+      <div className="space-y-3 border-b border-border px-6 py-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="danger">{info.stage === "drafting" ? "Drafting failed" : "Sending failed"}</Badge>
+          <span className="text-small text-muted-foreground">
+            {count} {plural}
+          </span>
+        </div>
+        <p className="text-body font-medium text-foreground">{info.reason}</p>
+        <p className="text-body text-muted-foreground">
+          {info.hint}
+          {info.fix && (
+            <>
+              {" "}
+              <Link to={info.fix.to} className="text-accent-text hover:underline">
+                {info.fix.label}
+              </Link>
+            </>
+          )}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          {info.retryable && (
+            <Button size="sm" onClick={() => void run(ids, "retry")} disabled={busy != null}>
+              <RefreshCw className="size-4" aria-hidden />
+              {count === 1 ? "Retry" : `Retry all ${count}`}
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={() => void run(ids, "dismiss")} disabled={busy != null}>
+            {count === 1 ? "Dismiss" : `Dismiss all ${count}`}
+          </Button>
+          {busy && (
+            <span className="text-small text-muted-foreground" role="status">
+              {busy.verb} {busy.done} of {busy.total}...
+            </span>
+          )}
+        </div>
+        {error && <p className="text-body text-danger">{error}</p>}
+      </div>
+      {count > 1 && (
+        <ul className="divide-y divide-border px-6">
+          {(expanded ? items : items.slice(0, GROUP_PREVIEW)).map((m) => {
+            const pending = pendingIds.has(m.id);
+            return (
+              <li key={m.id} className="flex items-center justify-between gap-4 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-body text-foreground">
+                    {flowNames.get(m.flow_id) ?? "Unknown flow"}
+                    <span className="ml-2 text-small text-muted-foreground">
+                      to{" "}
+                      <Link to={`/people/${m.contact_id}`} className="hover:text-foreground hover:underline">
+                        {contactLabel(m)}
+                      </Link>
+                    </span>
+                  </p>
+                  <p className="font-mono text-small text-subtle-foreground">{formatDate(m.updated_at)}</p>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  {info.retryable && (
+                    <Button variant="ghost" size="sm" onClick={() => void run([m.id], "retry")} disabled={pending || busy != null}>
+                      Retry
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="sm" onClick={() => void run([m.id], "dismiss")} disabled={pending || busy != null}>
+                    Dismiss
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
+          {!expanded && count > GROUP_PREVIEW && (
+            <li className="py-3">
+              <Button variant="ghost" size="sm" onClick={() => setExpanded(true)}>
+                Show all {count}
+              </Button>
+            </li>
+          )}
+        </ul>
+      )}
+      {count === 1 && (
+        <p className="px-6 py-3 text-small text-muted-foreground">
+          {flowNames.get(items[0]!.flow_id) ?? "Unknown flow"} to{" "}
+          <Link to={`/people/${items[0]!.contact_id}`} className="hover:text-foreground hover:underline">
+            {contactLabel(items[0]!)}
+          </Link>
+          <span className="ml-2 font-mono text-subtle-foreground">{formatDate(items[0]!.updated_at)}</span>
         </p>
       )}
     </div>

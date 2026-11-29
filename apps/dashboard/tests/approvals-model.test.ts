@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextSelection, parseView, sharedFlowId } from "../src/approvals-model.js";
+import { describeFailure, groupFailures, nextSelection, parseView, sharedFlowId } from "../src/approvals-model.js";
 
 describe("nextSelection", () => {
   it("moves to the next row down", () => {
@@ -35,5 +35,51 @@ describe("sharedFlowId", () => {
   it("returns null for mixed flows or no drafts", () => {
     expect(sharedFlowId(["f", "g"])).toBeNull();
     expect(sharedFlowId([])).toBeNull();
+  });
+});
+
+describe("describeFailure", () => {
+  it("reads a generation failure and makes it retryable", () => {
+    const f = describeFailure({ brain_reasoning: "generation_failed: No draft after 4 attempts. Last error: draft: LLM provider returned 429: rate limited", status_reason: null });
+    expect(f.stage).toBe("drafting");
+    expect(f.retryable).toBe(true);
+    expect(f.reason).toBe("No draft after 4 attempts. Last error: draft: LLM provider returned 429: rate limited");
+    expect(f.hint).toMatch(/rate-limited/);
+    expect(f.fix?.to).toBe("/settings/llm");
+  });
+  it("never shows the AI's reason for writing as a failure reason", () => {
+    const f = describeFailure({ brain_reasoning: "Umut is a long-tenure free user who has been active recently.", status_reason: null });
+    expect(f.reason).toBe("Sending stopped after repeated retries. No reason was recorded at the time.");
+    expect(f.retryable).toBe(false);
+  });
+  it("reads a provider refusal from status_reason", () => {
+    const f = describeFailure({ brain_reasoning: "choose: nurture", status_reason: "provider_error: 422 invalid recipient" });
+    expect(f.stage).toBe("sending");
+    expect(f.reason).toBe("The email provider refused the message: 422 invalid recipient");
+    expect(f.retryable).toBe(false);
+  });
+  it("reads a stalled send", () => {
+    const f = describeFailure({ brain_reasoning: null, status_reason: "send_stuck: the transport never confirmed the send after 4 attempts" });
+    expect(f.reason).toBe("Sending stalled: the transport never confirmed the send after 4 attempts.");
+  });
+  it("shows the check that blocked a draft", () => {
+    const f = describeFailure({ brain_reasoning: "link https://x.test is not allowed", status_reason: "link_not_allowed" });
+    expect(f.stage).toBe("drafting");
+    expect(f.reason).toBe("link https://x.test is not allowed");
+    expect(f.retryable).toBe(false);
+  });
+  it("points a key error at the LLM settings", () => {
+    expect(describeFailure({ brain_reasoning: "generation_failed: decide: LLM provider returned 401: invalid x-api-key" }).hint).toMatch(/API key/);
+  });
+});
+
+describe("groupFailures", () => {
+  it("groups by stage and reason, largest first", () => {
+    const stuck = { brain_reasoning: "generation_failed: No draft after 4 attempts.", status_reason: null };
+    const refused = { brain_reasoning: null, status_reason: "provider_error: bounced" };
+    const groups = groupFailures([refused, stuck, { ...stuck }, { ...stuck }]);
+    expect(groups.map((g) => g.items.length)).toEqual([3, 1]);
+    expect(groups[0]!.info.retryable).toBe(true);
+    expect(groups[1]!.info.stage).toBe("sending");
   });
 });

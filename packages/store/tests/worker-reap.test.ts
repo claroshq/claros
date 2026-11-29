@@ -87,6 +87,35 @@ for (const factory of testBackends()) {
       expect((await getMessage(b, fresh)).status).toBe("awaiting_content");
     });
 
+    it("failStuckMessages records why: the last noted error of a stalled generation, a stalled send", async () => {
+      const t = await b.newTenant();
+      const noted = await seedMessage(b, {
+        tenantId: t, status: "awaiting_content", updatedAt: OLD, retryCount: 3,
+        brainReasoning: "The AI's reason to write", statusReason: "last_error: draft: LLM provider returned 429: slow down",
+      });
+      const silent = await seedMessage(b, { tenantId: t, status: "generating", updatedAt: OLD, retryCount: 3, statusReason: "llm_budget" });
+      const sending = await seedMessage(b, { tenantId: t, status: "sending", updatedAt: OLD, retryCount: 3 });
+      const sendingWithReason = await seedMessage(b, { tenantId: t, status: "sending", updatedAt: OLD, retryCount: 3, statusReason: "provider_error: 500" });
+      for (const stuckStatus of ["awaiting_content", "generating", "sending"] as const) {
+        await b.store.workerReap.failStuckMessages({ stuckStatus, threshold: THRESHOLD, now: NOW, maxRetryCount: 3, tenantIds: [t] });
+      }
+      expect(await getMessage(b, noted)).toMatchObject({
+        status: "failed",
+        brainReasoning: "generation_failed: No draft after 4 attempts. Last error: draft: LLM provider returned 429: slow down",
+        statusReason: null,
+      });
+      expect(await getMessage(b, silent)).toMatchObject({
+        status: "failed",
+        brainReasoning: "generation_failed: No draft after 4 attempts. No error was recorded: the worker stopped during the attempt.",
+        statusReason: null,
+      });
+      expect(await getMessage(b, sending)).toMatchObject({
+        status: "failed",
+        statusReason: "send_stuck: the transport never confirmed the send after 4 attempts",
+      });
+      expect((await getMessage(b, sendingWithReason)).statusReason).toBe("provider_error: 500");
+    });
+
     it("without tenantIds (or empty) every tenant is in scope", async () => {
       const t1 = await b.newTenant();
       const t2 = await b.newTenant();
