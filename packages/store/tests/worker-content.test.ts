@@ -117,6 +117,35 @@ for (const factory of testBackends()) {
       expect((await getMessage(b, moved)).statusReason).toBeNull();
     });
 
+    it("LLM backoff: pause, read, reset, and hand messages back without using retries", async () => {
+      const t = await b.newTenant();
+      const other = await b.newTenant();
+      expect(await b.store.workerContent.getLlmBackoff([t])).toEqual({ [t]: { pausedUntil: null, step: 0 } });
+      const until = new Date("2026-03-01T12:05:00.000Z");
+      await b.store.workerContent.pauseLlm({ tenantId: t, until, step: 2 });
+      const read = await b.store.workerContent.getLlmBackoff([t, other]);
+      expect(read[t]).toEqual({ pausedUntil: until, step: 2 });
+      expect(read[other]).toEqual({ pausedUntil: null, step: 0 });
+
+      const gen = await seedMessage(b, { tenantId: t, status: "generating", retryCount: 2 });
+      const awaiting = await seedMessage(b, { tenantId: t, status: "awaiting_content", retryCount: 1 });
+      const done = await seedMessage(b, { tenantId: t, status: "pending_approval" });
+      const moved = await b.store.workerContent.releaseForBackoff({ messageIds: [gen, awaiting, done], reason: "llm_backoff: until x; 429", now: NOW });
+      expect(moved).toBe(2);
+      expect(await getMessage(b, gen)).toMatchObject({ status: "pending_generation", retryCount: 2, statusReason: "llm_backoff: until x; 429", updatedAt: NOW });
+      expect(await getMessage(b, awaiting)).toMatchObject({ status: "pending_generation", retryCount: 1 });
+      expect((await getMessage(b, done)).status).toBe("pending_approval");
+
+      // The backoff reason clears once the message is drafted on.
+      const [claimed] = await b.store.workerContent.claimContentBatch({ now: NOW, limit: 5, tenantIds: [t] });
+      expect(claimed).toBeDefined();
+      expect(await b.store.workerContent.markAwaitingContent(claimed!.id, null, NOW)).toBe(true);
+      expect((await getMessage(b, claimed!.id)).statusReason).toBeNull();
+
+      await b.store.workerContent.resetLlmBackoff(t);
+      expect((await b.store.workerContent.getLlmBackoff([t]))[t]).toEqual({ pausedUntil: null, step: 0 });
+    });
+
     it("markSkipped is a CAS generating -> skipped", async () => {
       const t = await b.newTenant();
       const id = await seedMessage(b, { tenantId: t, status: "generating" });

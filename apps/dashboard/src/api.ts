@@ -547,6 +547,11 @@ async function fetchAllMessages(status: string): Promise<MessagesPage> {
   return { messages, next_cursor: after ?? null };
 }
 
+/** GET /v1/messages?status=pending_generation - messages waiting for a draft, all pages. */
+export async function fetchWaitingForDraft(): Promise<MessagesPage> {
+  return fetchAllMessages("pending_generation");
+}
+
 /** GET /v1/messages?status=failed - generation/send failures needing attention, all pages. */
 export async function fetchFailedMessages(): Promise<MessagesPage> {
   return fetchAllMessages("failed");

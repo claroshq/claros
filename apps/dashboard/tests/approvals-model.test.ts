@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeFailure, groupFailures, nextSelection, parseView, sharedFlowId } from "../src/approvals-model.js";
+import { describeFailure, groupFailures, llmBackoffNotice, nextSelection, parseView, sharedFlowId } from "../src/approvals-model.js";
 
 describe("nextSelection", () => {
   it("moves to the next row down", () => {
@@ -81,5 +81,22 @@ describe("groupFailures", () => {
     expect(groups.map((g) => g.items.length)).toEqual([3, 1]);
     expect(groups[0]!.info.retryable).toBe(true);
     expect(groups[1]!.info.stage).toBe("sending");
+  });
+});
+
+describe("llmBackoffNotice", () => {
+  it("counts waiting drafts and takes the latest pause", () => {
+    const n = llmBackoffNotice([
+      "llm_backoff: until 2026-11-29T10:05:00.000Z; decide: LLM provider returned 429: slow down",
+      "llm_budget",
+      null,
+      "llm_backoff: until 2026-11-29T10:15:00.000Z; draft: LLM provider returned 503; overloaded",
+    ]);
+    expect(n?.count).toBe(2);
+    expect(n?.until.toISOString()).toBe("2026-11-29T10:15:00.000Z");
+    expect(n?.error).toBe("draft: LLM provider returned 503; overloaded");
+  });
+  it("is null when nothing waits on a pause", () => {
+    expect(llmBackoffNotice(["llm_budget", null, "last_error: x"])).toBeNull();
   });
 });

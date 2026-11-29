@@ -46,6 +46,8 @@ export class LlmProviderError extends Error {
     message: string,
     public readonly statusCode: number | null,
     public readonly retryable: boolean,
+    /** How long the provider asked to wait (Retry-After on a 429 or 503), when it said. */
+    public readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = "LlmProviderError";
@@ -58,6 +60,22 @@ export class LlmProviderError extends Error {
 
 const MAX_RETRIES = 3;
 const BASE_DELAY_MS = 1000;
+
+/**
+ * Longest Retry-After the provider waits out inside one call. A longer one
+ * ends the call at once with retryAfterMs on the error, so the worker can
+ * pause the product's LLM work for that long instead of holding a request.
+ */
+export const MAX_INLINE_RETRY_AFTER_MS = 10_000;
+
+/** Retry-After as milliseconds: delta-seconds or an HTTP date; undefined when absent or unreadable. */
+export function parseRetryAfter(value: string | null, now: number = Date.now()): number | undefined {
+  if (!value) return undefined;
+  const trimmed = value.trim();
+  if (/^\d+(\.\d+)?$/.test(trimmed)) return Math.round(Number(trimmed) * 1000);
+  const at = Date.parse(trimmed);
+  return Number.isNaN(at) ? undefined : Math.max(0, at - now);
+}
 
 // ---------------------------------------------------------------------------
 // Provider implementation
@@ -89,10 +107,14 @@ export class OpenAICompatibleProvider implements LlmProvider {
 
     let lastError: LlmProviderError | null = null;
 
+    let waitMs: number | undefined;
+    /** Set when a Retry-After ends the call; the catch below must not retry it. */
+    let stop = false;
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
       if (attempt > 0) {
-        // Exponential backoff: 1s, 2s, 4s
-        const delay = BASE_DELAY_MS * Math.pow(2, attempt - 1);
+        // The provider's Retry-After when it gave a short one, else exponential backoff: 1s, 2s, 4s.
+        const delay = waitMs ?? BASE_DELAY_MS * Math.pow(2, attempt - 1);
+        waitMs = undefined;
         await sleep(delay);
       }
 
@@ -118,14 +140,26 @@ export class OpenAICompatibleProvider implements LlmProvider {
             continue;
           }
 
+          const retryAfterMs = statusCode === 429 || statusCode === 503
+            ? parseRetryAfter(response.headers.get("retry-after"))
+            : undefined;
           lastError = new LlmProviderError(
             `LLM provider returned ${statusCode}: ${responseBody.slice(0, 500)}`,
             statusCode,
             retryable,
+            retryAfterMs,
           );
 
           if (!retryable) {
             throw lastError;
+          }
+          if (retryAfterMs !== undefined) {
+            // Asked to wait longer than a call should hold: stop here and pass the wait on.
+            if (retryAfterMs > MAX_INLINE_RETRY_AFTER_MS || attempt === MAX_RETRIES) {
+              stop = true;
+              throw lastError;
+            }
+            waitMs = retryAfterMs;
           }
           continue;
         }
@@ -150,7 +184,7 @@ export class OpenAICompatibleProvider implements LlmProvider {
         };
       } catch (err) {
         if (err instanceof LlmProviderError) {
-          if (!err.retryable) throw err;
+          if (!err.retryable || stop) throw err;
           lastError = err;
           continue;
         }

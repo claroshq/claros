@@ -126,7 +126,7 @@ export function d1WorkerContent(db: D1Db): WorkerContentQueries {
     },
 
     markAwaitingContent(messageId, reasoning, now) {
-      return cas(messageId, "generating", { status: "awaiting_content", brainReasoning: reasoning, statusReason: sql`NULLIF(status_reason, 'llm_budget')` as unknown as string, updatedAt: now });
+      return cas(messageId, "generating", { status: "awaiting_content", brainReasoning: reasoning, statusReason: sql`CASE WHEN status_reason = 'llm_budget' OR status_reason LIKE 'llm_backoff:%' THEN NULL ELSE status_reason END` as unknown as string, updatedAt: now });
     },
 
     markValueGated(messageId, { subject, bodyHtml, bodyText }, reasoning, now) {
@@ -162,9 +162,38 @@ export function d1WorkerContent(db: D1Db): WorkerContentQueries {
         approvedAt,
         brainReasoning: reasoning,
         revisionRequest: null,
-        statusReason: sql`NULLIF(status_reason, 'llm_budget')` as unknown as string,
+        statusReason: sql`CASE WHEN status_reason = 'llm_budget' OR status_reason LIKE 'llm_backoff:%' THEN NULL ELSE status_reason END` as unknown as string,
         updatedAt: now,
       }, events, now);
+    },
+
+    async getLlmBackoff(tenantIds) {
+      if (tenantIds.length === 0) return {};
+      const rows = await db
+        .select({ id: tenants.id, pausedUntil: tenants.llmPausedUntil, step: tenants.llmBackoffStep })
+        .from(tenants)
+        .where(sql`${tenants.id} IN (SELECT value FROM json_each(${JSON.stringify(tenantIds)}))`);
+      return Object.fromEntries(rows.map((r) => [r.id, { pausedUntil: r.pausedUntil ?? null, step: r.step }]));
+    },
+
+    async pauseLlm({ tenantId, until, step }) {
+      await db.update(tenants).set({ llmPausedUntil: until, llmBackoffStep: step }).where(eq(tenants.id, tenantId));
+    },
+
+    async resetLlmBackoff(tenantId) {
+      await db.update(tenants).set({ llmPausedUntil: null, llmBackoffStep: 0 }).where(eq(tenants.id, tenantId));
+    },
+
+    async releaseForBackoff({ messageIds, reason, now }) {
+      if (messageIds.length === 0) return 0;
+      const rows = await db.all<{ id: string }>(sql`
+        UPDATE lifecycle_messages
+        SET status = 'pending_generation', status_reason = ${reason}, updated_at = ${now.getTime()}
+        WHERE id IN (SELECT value FROM json_each(${JSON.stringify(messageIds)}))
+          AND status IN ('generating', 'awaiting_content')
+        RETURNING id
+      `);
+      return rows.length;
     },
 
     releaseForBudget(messageId, now) {

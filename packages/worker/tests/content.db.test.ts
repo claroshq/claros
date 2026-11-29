@@ -23,7 +23,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import {
   tenants,
   contacts,
@@ -61,6 +61,7 @@ vi.mock("../src/provider-resolver.js", () => ({
 // Import AFTER mocks are set up
 const { processContentTick, claimContentBatch, renderMarkdownToHtml, markdownToText } = await import("../src/content.js");
 const { processReapTick } = await import("../src/reap.js");
+const { handleProcessMessage } = await import("../src/process-message.js");
 
 // ---------------------------------------------------------------------------
 // DB setup
@@ -122,6 +123,8 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   if (!dbAvailable) return;
+  // A test that makes the provider fail pauses the product's LLM work: start each test healthy.
+  await db.update(tenants).set({ llmPausedUntil: null, llmBackoffStep: 0 }).where(inArray(tenants.id, [testTenantId, otherTenantId]));
   // Reset mocks
   mockDecide.mockReset();
   mockDraft.mockReset();
@@ -1231,6 +1234,104 @@ describe("content generation worker", () => {
       expect(msg.status).toBe("pending_approval");
       // assess() was called exactly once
       expect(mockAssess).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe("LLM backoff: the provider rate limits or is down", () => {
+    const backoffOf = async (tenantId: string) =>
+      (await db.select({ until: tenants.llmPausedUntil, step: tenants.llmBackoffStep }).from(tenants).where(eq(tenants.id, tenantId)))[0]!;
+
+    it("pauses the product, hands the whole batch back without using retries, then resumes and resets", async () => {
+      if (!dbAvailable) return;
+      const now = new Date("2026-08-01T10:00:00Z");
+      const flowId = await insertFlow("Backoff Flow");
+      const ids: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        const contactId = await insertContact(`backoff-${i}`);
+        const membershipId = await insertMembership(contactId, flowId);
+        ids.push(await insertPendingGenerationMessage({ contactId, flowId, membershipId, createdAt: new Date(now.getTime() - (3 - i) * 1000) }));
+      }
+      mockDecide.mockResolvedValueOnce({ ok: false, error: "LLM call failed: LLM provider returned 429: slow down", statusCode: 429, retryAfterMs: 15 * 60_000 });
+
+      const first = await processContentTick(db, now, 10, [testTenantId]);
+      expect(mockDecide).toHaveBeenCalledTimes(1); // the other two were never sent to the provider
+      expect(first.paused[testTenantId]).toEqual(new Date(now.getTime() + 15 * 60_000)); // Retry-After beats the 5 minutes
+      expect(first.deferred).toBe(3);
+      for (const id of ids) {
+        const m = await getMessage(id);
+        expect(m.status).toBe("pending_generation");
+        expect(m.retryCount).toBe(0);
+        expect(m.statusReason).toMatch(/^llm_backoff: until 2026-08-01T10:15:00.000Z; decide: LLM call failed: LLM provider returned 429/);
+      }
+      expect(await backoffOf(testTenantId)).toMatchObject({ step: 1 });
+
+      // During the pause nothing is claimed.
+      const during = await processContentTick(db, new Date(now.getTime() + 60_000), 10, [testTenantId]);
+      expect(during.claimed).toBe(0);
+      expect(mockDecide).toHaveBeenCalledTimes(1);
+
+      // After it, the drafts are written and the backoff clears.
+      const after = await processContentTick(db, new Date(now.getTime() + 16 * 60_000), 10, [testTenantId]);
+      expect(after.advanced).toBe(3);
+      for (const id of ids) {
+        const m = await getMessage(id);
+        expect(m.status).toBe("pending_approval");
+        expect(m.statusReason).toBeNull();
+      }
+      expect(await backoffOf(testTenantId)).toEqual({ until: null, step: 0 });
+    });
+
+    it("pauses longer each time the provider is still failing", async () => {
+      if (!dbAvailable) return;
+      const now = new Date("2026-08-02T10:00:00Z");
+      const flowId = await insertFlow("Backoff Longer Flow");
+      const contactId = await insertContact("backoff-longer");
+      const membershipId = await insertMembership(contactId, flowId);
+      const id = await insertPendingGenerationMessage({ contactId, flowId, membershipId });
+      mockDecide.mockResolvedValueOnce({ ok: false, error: "LLM provider returned 503: overloaded", statusCode: 503 });
+      const first = await processContentTick(db, now, 10, [testTenantId]);
+      expect(first.paused[testTenantId]).toEqual(new Date(now.getTime() + 5 * 60_000));
+
+      mockDecide.mockResolvedValueOnce({ ok: false, error: "LLM provider network error: fetch failed", statusCode: null });
+      const later = new Date(now.getTime() + 6 * 60_000);
+      const second = await processContentTick(db, later, 10, [testTenantId]);
+      expect(second.paused[testTenantId]).toEqual(new Date(later.getTime() + 10 * 60_000));
+      expect(await backoffOf(testTenantId)).toMatchObject({ step: 2 });
+      expect((await getMessage(id)).retryCount).toBe(0);
+    });
+
+    it("the single-message job pauses the product too, and leaves messages alone while it is paused", async () => {
+      if (!dbAvailable) return;
+      const flowId = await insertFlow("Backoff Job Flow");
+      const c1 = await insertContact("backoff-job-1");
+      const id1 = await insertPendingGenerationMessage({ contactId: c1, flowId, membershipId: await insertMembership(c1, flowId) });
+      mockDecide.mockResolvedValueOnce({ ok: false, error: "LLM provider returned 429: slow down", statusCode: 429 });
+      const r1 = await handleProcessMessage({ tenant_id: testTenantId, message_id: id1 }, db);
+      expect(r1.outcome).toBe("llm_unavailable");
+      expect((await getMessage(id1)).status).toBe("pending_generation");
+      expect(await backoffOf(testTenantId)).toMatchObject({ step: 1 });
+
+      const c2 = await insertContact("backoff-job-2");
+      const id2 = await insertPendingGenerationMessage({ contactId: c2, flowId, membershipId: await insertMembership(c2, flowId) });
+      const r2 = await handleProcessMessage({ tenant_id: testTenantId, message_id: id2 }, db);
+      expect(r2.claimed).toBe(false);
+      expect((await getMessage(id2)).status).toBe("pending_generation");
+      expect(mockDecide).toHaveBeenCalledTimes(1);
+    });
+
+    it("an unreadable answer is the message's problem, not the provider's: no pause", async () => {
+      if (!dbAvailable) return;
+      const now = new Date("2026-08-03T10:00:00Z");
+      const flowId = await insertFlow("Backoff Parse Flow");
+      const contactId = await insertContact("backoff-parse");
+      const membershipId = await insertMembership(contactId, flowId);
+      const id = await insertPendingGenerationMessage({ contactId, flowId, membershipId });
+      mockDecide.mockResolvedValueOnce({ ok: false, error: "LLM returned invalid JSON" });
+      const result = await processContentTick(db, now, 10, [testTenantId]);
+      expect(result.paused).toEqual({});
+      expect(result.errors).toBe(1);
+      expect((await getMessage(id)).status).toBe("generating"); // left for reap, as before
+      expect(await backoffOf(testTenantId)).toEqual({ until: null, step: 0 });
     });
   });
 });

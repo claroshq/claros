@@ -1,7 +1,7 @@
 /**
  * Postgres implementation of the queries used by packages/worker/src/content.ts.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { flows as flowsT, lifecycleMessages as messagesT, tenants as tenantsT, kbEntries as kbT } from "@claros/db/schema";
 import type { PgDb } from "./db.js";
 import { LAST_ERROR_PREFIX } from "../areas/worker-reap.js";
@@ -143,7 +143,7 @@ export function pgWorkerContent(db: PgDb): WorkerContentQueries {
         SET
           status = 'awaiting_content',
           brain_reasoning = ${reasoning},
-          status_reason = NULLIF(status_reason, 'llm_budget'),
+          status_reason = CASE WHEN status_reason = 'llm_budget' OR status_reason LIKE 'llm_backoff:%' THEN NULL ELSE status_reason END,
           updated_at = ${now}
         WHERE id = ${messageId}
           AND status = 'generating'
@@ -197,13 +197,42 @@ export function pgWorkerContent(db: PgDb): WorkerContentQueries {
           body_text = ${bodyText},
           approved_at = ${approvedAt},
           brain_reasoning = ${reasoning},
-          status_reason = NULLIF(status_reason, 'llm_budget'),
+          status_reason = CASE WHEN status_reason = 'llm_budget' OR status_reason LIKE 'llm_backoff:%' THEN NULL ELSE status_reason END,
           revision_request = NULL,
           updated_at = ${now}
         WHERE id = ${messageId}
           AND status = 'generating'
         RETURNING id
       `)).rows.length > 0);
+    },
+
+    async getLlmBackoff(tenantIds) {
+      if (tenantIds.length === 0) return {};
+      const rows = await db
+        .select({ id: tenantsT.id, pausedUntil: tenantsT.llmPausedUntil, step: tenantsT.llmBackoffStep })
+        .from(tenantsT)
+        .where(inArray(tenantsT.id, tenantIds));
+      return Object.fromEntries(rows.map((r) => [r.id, { pausedUntil: r.pausedUntil ?? null, step: r.step }]));
+    },
+
+    async pauseLlm({ tenantId, until, step }) {
+      await db.update(tenantsT).set({ llmPausedUntil: until, llmBackoffStep: step }).where(eq(tenantsT.id, tenantId));
+    },
+
+    async resetLlmBackoff(tenantId) {
+      await db.update(tenantsT).set({ llmPausedUntil: null, llmBackoffStep: 0 }).where(eq(tenantsT.id, tenantId));
+    },
+
+    async releaseForBackoff({ messageIds, reason, now }) {
+      if (messageIds.length === 0) return 0;
+      const res = await db.execute<{ id: string }>(sql`
+        UPDATE lifecycle_messages
+        SET status = 'pending_generation', status_reason = ${reason}, updated_at = ${now}
+        WHERE id IN (${sql.join(messageIds.map((id) => sql`${id}`), sql`, `)})
+          AND status IN ('generating', 'awaiting_content')
+        RETURNING id
+      `);
+      return res.rows.length;
     },
 
     async releaseForBudget(messageId, now) {

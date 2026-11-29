@@ -15,6 +15,7 @@ import type { PgDb } from "./pg/db.js";
 export type { Store } from "./types.js";
 export * from "./types.js";
 export { LAST_ERROR_PREFIX } from "./areas/worker-reap.js";
+export { LLM_BACKOFF_PREFIX } from "./areas/worker-content.js";
 export { createPgStore } from "./pg/index.js";
 export type { PgDb } from "./pg/db.js";
 export { createD1Store } from "./d1/index.js";

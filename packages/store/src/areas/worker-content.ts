@@ -154,6 +154,19 @@ export interface WorkerContentQueries extends ContactConditionQueries {
   markSkipped(messageId: string, reasoning: string, now: Date): Promise<boolean>;
   /** P5b: generating -> pending_generation with status_reason 'llm_budget' (CAS); the daily LLM budget is spent. */
   releaseForBudget(messageId: string, now: Date): Promise<boolean>;
+  /** LLM backoff state of these products (tenants without a row are left out). */
+  getLlmBackoff(tenantIds: string[]): Promise<Record<string, WorkerContentLlmBackoff>>;
+  /** Pause a product's LLM work until `until`, recording the pause count `step`. */
+  pauseLlm(input: { tenantId: string; until: Date; step: number }): Promise<void>;
+  /** A successful LLM call: clear the pause and the pause count. */
+  resetLlmBackoff(tenantId: string): Promise<void>;
+  /**
+   * Hand claimed messages back while the product's LLM work is paused:
+   * generating or awaiting_content -> pending_generation with status_reason
+   * `reason` ('llm_backoff: ...'). retry_count is untouched, so waiting out a
+   * provider outage never uses up a message's retries. Returns how many moved.
+   */
+  releaseForBackoff(input: { messageIds: string[]; reason: string; now: Date }): Promise<number>;
   /** P5b: properties of the event that enrolled the membership ({{event.*}}), or null. */
   getMembershipTriggerProperties(input: { tenantId: string; membershipId: string }): Promise<Record<string, unknown> | null>;
   /** CAS generating -> awaiting_content with brain_reasoning; true when this call won. */
@@ -200,3 +213,12 @@ export interface WorkerContentQueries extends ContactConditionQueries {
   /** The flow's name, or null when the flow does not exist. */
   getFlowName(flowId: string): Promise<string | null>;
 }
+
+/** A product's LLM backoff state (tenants.llm_paused_until, tenants.llm_backoff_step). */
+export interface WorkerContentLlmBackoff {
+  pausedUntil: Date | null;
+  step: number;
+}
+
+/** status_reason prefix of a message handed back while its product's LLM work is paused. */
+export const LLM_BACKOFF_PREFIX = "llm_backoff: ";

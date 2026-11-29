@@ -10,7 +10,7 @@
  * apply is overwritten for the keys the document sets (other keys kept as
  * read). Postgres merges under a row lock instead.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import { tenants, topics, contactTopics, templates, flows, transportConfigs, webhookEndpoints, webhookOutbox, llmConfigs } from "@claros/db/schema-sqlite";
 import type { D1Db } from "./db.js";
 import { d1ReindexContactDates } from "./contact-dates.js";
@@ -144,9 +144,10 @@ export function d1ApiConfig(db: D1Db): ApiConfigQueries {
         .where(and(eq(tenants.id, tenantId), eq(tenants.configVersion, expectedVersion)))
         .returning({ configVersion: tenants.configVersion });
       // Aborts the whole batch when the guarded bump matched nothing.
-      const abortIfStale = db.insert(tenants).select(sql`
-        SELECT NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL WHERE changes() = 0
-      `);
+      // One NULL per tenants column (taken from the schema, so a new column cannot break it).
+      const abortIfStale = db.insert(tenants).select(sql.raw(`
+        SELECT ${Object.keys(getTableColumns(tenants)).map(() => "NULL").join(", ")} WHERE changes() = 0
+      `));
       try {
         const [bumped] = (await db.batch([bump, abortIfStale, ...statements] as never)) as Array<Array<{ configVersion: number }>>;
         return { ok: true, configVersion: bumped![0]!.configVersion };
