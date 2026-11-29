@@ -122,7 +122,7 @@ OUTPUT FORMAT (strict JSON, no markdown fences, no commentary outside the JSON):
 HARD CONSTRAINTS:
 1. Output ONLY the JSON object. No explanation, no preamble, no markdown fences.
 2. "body_markdown" MUST be standard markdown. No HTML tags. No inline styles. No link markup beyond standard markdown link syntax [text](url). This is a hard constraint - any HTML in the output is a failure.
-3. "subject" must be a single line, no markdown formatting, no emoji unless the instruction explicitly requests it.
+3. "subject" must be a single line, no markdown formatting, no emoji unless the instruction explicitly requests it. Write it in sentence case: start with a capital letter, keep proper names as written, the rest lowercase. Do not write an all-lowercase or Title Case subject unless the instruction or product guidelines ask for it.
 4. Write in the voice and tone appropriate to the action type and instruction given.
 5. Personalize using the contact context provided. Reference specific behaviors, features, or data points when available.
 6. Keep emails concise and actionable. Lifecycle emails are not newsletters.

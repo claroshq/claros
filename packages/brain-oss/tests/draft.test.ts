@@ -216,6 +216,11 @@ describe("draft()", () => {
 });
 
 describe("buildDraftMessages()", () => {
+  it("asks for a sentence-case subject in the system prompt", () => {
+    const system = buildDraftMessages({})[0]!.content;
+    expect(system).toContain("sentence case");
+  });
+
   it("includes brain_instruction in user message", () => {
     const messages = buildDraftMessages({ brain_instruction: "Write a welcome email" });
     const user = messages[1]!.content;

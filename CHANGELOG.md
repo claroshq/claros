@@ -6,6 +6,10 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+### Changed
+
+- AI-drafted subjects are written in sentence case by default. The drafter could return an all-lowercase subject ("a tip for selling into funded companies, Sam") while the body was cased normally. The draft prompt now asks for a capital first letter with proper names kept as written; a step instruction or the product guidelines can still ask for another style. No API or config change.
+
 ## [0.17.0] - 2026-11-28
 
 ### Added
