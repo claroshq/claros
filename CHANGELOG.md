@@ -6,6 +6,8 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-11-29
+
 ### Added
 
 - Drafting slows down when the LLM provider struggles. On a rate limit (429), a server error (5xx) or a network failure, Claros stops the batch instead of sending the rest of it to the provider, pauses the product's drafting for 5 minutes, then 10, 20, 40 and 60 for each pause in a row, and resumes on its own; the first successful call resets it. A `Retry-After` from the provider is honoured: a short one is waited out inside the call, a longer one sets the pause. Messages waiting out a pause go back in line with `status_reason` `llm_backoff: until <time>; <error>` and keep their retries, so a provider outage no longer turns drafts into failures. Approvals shows how many drafts wait and until when. Migration: two columns on `tenants` (`llm_paused_until`, `llm_backoff_step`).
@@ -519,7 +521,8 @@ See the [GitHub Release](https://github.com/claroshq/claros/releases/tag/v0.6.0)
 
 Earlier releases (v0.0.1 to v0.5.2) are listed on the [releases page](https://github.com/claroshq/claros/releases) and as tags.
 
-[Unreleased]: https://github.com/claroshq/claros/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/claroshq/claros/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/claroshq/claros/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/claroshq/claros/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/claroshq/claros/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/claroshq/claros/compare/v0.14.0...v0.15.0
