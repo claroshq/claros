@@ -13,12 +13,14 @@ import {
   checkLayoutSource,
   DARK_LOGO_STYLE,
   isCustomLayoutRef,
+  layoutHasDarkMode,
   lintLayoutSource,
   renderLayout,
   resolveLayout,
   resolveMessageLayout,
   SAMPLE_BODY_HTML,
   SAMPLE_COMPLIANCE_HTML,
+  shadeHex,
   tintHex,
   validateLayoutSource,
   wrapInShell,
@@ -227,7 +229,7 @@ describe("validation", () => {
 });
 
 describe("client checks", () => {
-  const base = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width" /></head><body>{{preheader}}<table role="presentation" width="100%"><tr><td>{{body}}{{compliance_footer}}</td></tr></table></body></html>';
+  const base = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width" /><style>@media (prefers-color-scheme: dark) { .b { background-color: #111111 !important; } }</style></head><body>{{preheader}}<table role="presentation" width="100%"><tr><td>{{body}}{{compliance_footer}}</td></tr></table></body></html>';
   const lint = (s: string) => lintLayoutSource(s).map((i) => i.rule);
 
   it("a clean template has no findings", () => {
@@ -268,6 +270,7 @@ describe("client checks", () => {
   it("notes a missing preheader, viewport and table role", () => {
     expect(lint(base.replace("{{preheader}}", ""))).toEqual(["no_preheader"]);
     expect(lint(base.replace(/<meta[^>]*>/, ""))).toEqual(["no_viewport"]);
+    expect(lint(base.replace(/<style>.*<\/style>/, ""))).toEqual(["no_dark_mode"]);
     expect(lint(base.replace(' role="presentation"', ""))).toEqual(["table_role"]);
   });
 
@@ -299,5 +302,32 @@ describe("resolveMessageLayout", () => {
     const r = await resolveMessageLayout({ template: other, layout: "wide" }, null, load);
     expect(r).toEqual({ brand: { template: undefined, layout: "wide" }, layout: null });
     expect(wrapInShell({ ...{ bodyHtml: "<p>x</p>", tenantName: "A", complianceFooterHtml: "" }, brand: r.brand, layout: r.layout })).toContain('<td align="center" style="padding:24px 12px 40px 12px;">');
+  });
+});
+
+describe("dark design", () => {
+  it("every built-in template has one, and a template without one gets a note", () => {
+    for (const b of BUILTIN_LAYOUTS) expect(layoutHasDarkMode(b.source), b.key).toBe(true);
+    expect(layoutHasDarkMode("<html><head><style>p{color:red}</style></head><body>(prefers-color-scheme: dark)</body></html>")).toBe(false);
+    expect(lintLayoutSource(builtinLayout("classic")!.source).map((i) => i.rule)).not.toContain("no_dark_mode");
+    const lightOnly = builtinLayout("classic")!.source.replace("(prefers-color-scheme: dark)", "print");
+    expect(lintLayoutSource(lightOnly).find((i) => i.rule === "no_dark_mode")?.severity).toBe("info");
+  });
+
+  it("shadeHex mixes with black", () => {
+    expect(shadeHex("#ffffff", 0.5)).toBe("#808080");
+    expect(shadeHex("#f00", 0)).toBe("#ff0000");
+    expect(shadeHex("#123456", 1)).toBe("#000000");
+  });
+
+  it("Banner darkens the band behind the logo in dark mode", () => {
+    const html = renderLayout(builtinLayout("banner")!, {
+      bodyHtml: "<p>Hi</p>",
+      brand: { accent_color: "#e5484d", logo_url: "https://x.test/l.png", logo_dark_url: "https://x.test/d.png" },
+      tenantName: "Acme",
+      complianceFooterHtml: "<p>u</p>",
+    });
+    expect(html).toContain(".email-band { background-color: #401416 !important; }");
+    expect(html).toMatch(/<td class="pad email-band"[^>]*bgcolor="#fce9ea"/);
   });
 });

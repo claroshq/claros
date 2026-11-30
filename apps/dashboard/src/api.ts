@@ -2562,6 +2562,8 @@ export interface LayoutSummary {
   description: string | null;
   width: LayoutWidth;
   based_on: string | null;
+  /** Has a dark design (a prefers-color-scheme: dark block); absent from older servers. */
+  dark_mode?: boolean;
   in_use: boolean;
   /** Flows that set this template; absent from servers before per-flow templates. */
   flow_count?: number;
@@ -2637,6 +2639,6 @@ export async function previewLayout(source: string, width: LayoutWidth): Promise
   return layoutJson(await apiFetch("/v1/layouts/preview", jsonInit("POST", { source, width })));
 }
 
-export async function assistLayout(input: { source: string; width: LayoutWidth; message: string; history: StudioTurn[] }): Promise<StudioResult> {
+export async function assistLayout(input: { source: string; width: LayoutWidth; message: string; history: StudioTurn[]; color_scheme?: "light" | "dark" }): Promise<StudioResult> {
   return layoutJson(await apiFetch("/v1/layouts/assist", jsonInit("POST", input)));
 }

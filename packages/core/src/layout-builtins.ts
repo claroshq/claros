@@ -171,7 +171,8 @@ body { margin: 0; padding: 0; width: 100% !important; height: 100% !important; }
 // structure, inline styles, system font stacks, an Outlook ghost table
 // around every max-width (narrow), width="100%" tables only (wide), a
 // prefers-color-scheme block for the clients that honour it, and nothing
-// that breaks when <style> is stripped.
+// that breaks when <style> is stripped. The logo swaps to its dark-mode
+// version in dark mode, so the surface behind {{logo}} goes dark there too.
 // ---------------------------------------------------------------------------
 
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif";
@@ -259,6 +260,7 @@ export const BANNER_SOURCE = `${headOpen("Arial, sans-serif")}
 }
 @media (prefers-color-scheme: dark) {
   .email-body { background-color: #111827 !important; }
+  .email-band { background-color: {{accent_deep}} !important; }
   .email-container { background-color: #1f2937 !important; }
   .email-content { color: #e5e7eb !important; }
   .email-footer { color: #9ca3af !important; }
@@ -275,7 +277,7 @@ export const BANNER_SOURCE = `${headOpen("Arial, sans-serif")}
 <![endif]-->
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:600px;margin:0 auto;">
 <tr>
-<td class="pad" align="left" bgcolor="{{accent_soft}}" style="font-family:${SANS};background-color:{{accent_soft}};padding:32px 40px;border-radius:12px 12px 0 0;">
+<td class="pad email-band" align="left" bgcolor="{{accent_soft}}" style="font-family:${SANS};background-color:{{accent_soft}};padding:32px 40px;border-radius:12px 12px 0 0;">
 {{logo}}
 </td>
 </tr>

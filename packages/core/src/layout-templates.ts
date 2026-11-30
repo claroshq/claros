@@ -17,6 +17,7 @@
  *   {{brand_name}}         the brand name (escaped)
  *   {{accent_color}}       the accent color (hex)
  *   {{accent_soft}}        the accent mixed with white (a light tint, hex)
+ *   {{accent_deep}}        the accent mixed with black (a dark tint, hex), for the dark design
  *   {{footer_text}}        the footer line ("You are receiving this email because...")
  *
  * Pure logic, no I/O: the stored custom templates are loaded by the caller.
@@ -45,6 +46,7 @@ export const LAYOUT_PLACEHOLDERS = [
   "brand_name",
   "accent_color",
   "accent_soft",
+  "accent_deep",
   "footer_text",
 ] as const;
 export type LayoutPlaceholder = (typeof LAYOUT_PLACEHOLDERS)[number];
@@ -159,6 +161,27 @@ export function tintHex(hex: string, amount: number): string {
   return `#${out.join("")}`;
 }
 
+/** Mix a hex color with black; amount 0 = the color, 1 = black. */
+export function shadeHex(hex: string, amount: number): string {
+  let h = hex.replace(/^#/, "");
+  if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+  h = h.slice(0, 6);
+  const out = [0, 2, 4].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - amount)).toString(16).padStart(2, "0"));
+  return `#${out.join("")}`;
+}
+
+/**
+ * True when the template has a dark design: a prefers-color-scheme: dark
+ * media query in a <style> block. Without one, mail clients in dark mode
+ * show the light design or invert its colors on their own.
+ */
+export function layoutHasDarkMode(source: string): boolean {
+  for (const m of source.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
+    if (/@media[^{]*\(\s*prefers-color-scheme\s*:\s*dark\s*\)/i.test(m[1]!)) return true;
+  }
+  return false;
+}
+
 /**
  * Swaps the logo for its dark-mode version. Apple Mail and Outlook (macOS,
  * iOS) apply prefers-color-scheme; Outlook.com marks dark mode with
@@ -213,6 +236,7 @@ export function layoutValues(input: EmailShellInput, width: LayoutWidth): Record
     brand_name: brandName,
     accent_color: accent,
     accent_soft: tintHex(accent, 0.88),
+    accent_deep: shadeHex(accent, 0.72),
     footer_text: footerText,
   };
 }

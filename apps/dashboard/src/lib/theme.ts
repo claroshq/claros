@@ -65,3 +65,12 @@ export function useThemeMode(): [ThemeMode, (m: ThemeMode) => void] {
   const current = useSyncExternalStore(subscribe, getThemeMode);
   return [current, setThemeMode];
 }
+
+function getResolvedTheme(): "light" | "dark" {
+  return mode === "dark" || (mode === "system" && media.matches) ? "dark" : "light";
+}
+
+/** The theme in effect ("system" resolved against the OS). */
+export function useResolvedTheme(): "light" | "dark" {
+  return useSyncExternalStore(subscribe, getResolvedTheme);
+}
