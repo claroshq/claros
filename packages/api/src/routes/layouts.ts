@@ -8,14 +8,14 @@
  * A template is addressed by its ref: the built-in key ("classic") or the
  * custom template's id.
  *
- *   GET    /v1/layouts                 (member)  every template, the one in use, flow_count (flows that set it); ?previews=true adds rendered previews
+ *   GET    /v1/layouts                 (member)  every template, the one in use, flow_count (flows that set it), dark_mode (has a dark design); ?previews=true adds rendered previews
  *   GET    /v1/layouts/:ref            (member)  one template with its source, findings and preview
  *   POST   /v1/layouts                 (owner, admin key "config")  create a custom template
  *   PUT    /v1/layouts/:id             (owner, admin key "config")  change a custom template
  *   DELETE /v1/layouts/:id             (owner, admin key "config")  delete a custom template that neither the product nor a flow uses
  *   PUT    /v1/layouts/active          (owner, admin key "config")  { template: ref } use a template for the product
  *   POST   /v1/layouts/preview         (member)  { source, width } -> rendered sample and findings
- *   POST   /v1/layouts/assist          (owner)   template studio: one chat turn with the product's LLM
+ *   POST   /v1/layouts/assist          (owner)   template studio: one chat turn with the product's LLM; color_scheme says which preview (light, dark) the operator looks at
  *
  * Saving refuses templates with errors (validateLayoutSource: missing
  * {{body}} or {{compliance_footer}}, unknown placeholders, scripts, forms,
@@ -37,6 +37,7 @@ import {
   builtinLayout,
   checkLayoutSource,
   isCustomLayoutRef,
+  layoutHasDarkMode,
   layoutKeyForBrandLayout,
   renderLayout,
   validateLayoutSource,
@@ -82,6 +83,7 @@ const assistSchema = z.object({
     .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(MAX_MESSAGE * 2) }))
     .max(MAX_HISTORY)
     .default([]),
+  color_scheme: z.enum(["light", "dark"]).optional(),
 });
 
 interface ProductBrand {
@@ -143,6 +145,7 @@ function customJson(row: EmailLayoutRow, active: string) {
     description: row.description,
     width: row.width as LayoutWidth,
     based_on: row.basedOn,
+    dark_mode: layoutHasDarkMode(row.source),
     in_use: row.id === active,
     created_at: row.createdAt,
     updated_at: row.updatedAt,
@@ -158,6 +161,7 @@ function builtinJson(b: (typeof BUILTIN_LAYOUTS)[number], active: string) {
     description: b.description,
     width: b.width,
     based_on: null,
+    dark_mode: layoutHasDarkMode(b.source),
     in_use: b.key === active,
     created_at: null,
     updated_at: null,
@@ -248,6 +252,7 @@ export default function layoutsRoutes() {
         productName: p.brand.brand_name || p.name,
         history: v.value.history,
         message: v.value.message,
+        viewing: v.value.color_scheme,
         findings: checkLayoutSource(v.value.source),
       });
     } catch (err) {

@@ -70,7 +70,7 @@ describe("GET /v1/layouts", () => {
     const res = await req(p, "GET", "/v1/layouts/banner");
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body.template).toMatchObject({ ref: "banner", kind: "builtin", width: "narrow" });
+    expect(body.template).toMatchObject({ ref: "banner", kind: "builtin", width: "narrow", dark_mode: true });
     expect(body.template.source).toContain("{{compliance_footer}}");
     expect(body.findings.filter((f: { severity: string }) => f.severity !== "info")).toEqual([]);
     expect(body.preview_html).toContain("<!DOCTYPE html>");

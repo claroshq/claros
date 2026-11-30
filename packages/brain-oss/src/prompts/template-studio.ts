@@ -37,6 +37,8 @@ export interface TemplateStudioPromptContext {
   history: TemplateStudioTurn[];
   /** The operator's new message. */
   message: string;
+  /** The preview the operator is looking at; "what I see" requests refer to that design. */
+  viewing?: "light" | "dark";
   /** checkLayoutSource findings for source. */
   findings: LintIssue[];
 }
@@ -55,7 +57,7 @@ THE TEMPLATE CONTRACT
 - Placeholders, filled at send time: ${LAYOUT_PLACEHOLDERS.map((p) => `{{${p}}}`).join(", ")}.
 - {{body}} and {{compliance_footer}} must each appear exactly once. {{compliance_footer}} carries the unsubscribe link and postal address required by law and by Gmail and Yahoo sender rules: never remove it, hide it, shrink it below 11px or give it a color with poor contrast. Refuse such a request and say why.
 - {{eyebrow}} renders a whole <p> or nothing; {{preheader}} renders a hidden <div> or nothing and belongs right after <body>; {{logo}} renders the logo <img> or, without a logo, the brand name as text.
-- Prefer placeholders to fixed values: {{accent_color}}, {{accent_soft}}, {{logo}} and {{brand_name}} follow the product's branding settings. Only hard-code a color or name when the operator asks for that exact value.
+- Prefer placeholders to fixed values: {{accent_color}}, {{accent_soft}} (the accent mixed with white, for the light design), {{accent_deep}} (the accent mixed with black, for the dark design), {{logo}} and {{brand_name}} follow the product's branding settings. Only hard-code a color or name when the operator asks for that exact value.
 - No other placeholders exist. Contact merge variables ({{contact.first_name}} and the like) only work in the message text, never in the template.
 - Width: narrow templates center a column of at most about 600px; wide templates use width="100%" tables throughout, and Claros keeps body paragraphs at 680px. Keep the template's width unless asked; if asked to switch, rebuild the outer structure accordingly.
 
@@ -65,9 +67,15 @@ EMAIL CLIENT KNOWLEDGE (email HTML is not web HTML)
 - Gmail (web, Android, iOS) keeps a <style> block in <head> and media queries for Google accounts, but drops <style> entirely for non-Google accounts in its apps, so everything structural must be inline. No SVG, no web fonts (falls back to the stack), no CSS variables, no positioning, no grid. Gmail clips messages over 102 KB behind "View entire message", which can hide the footer.
 - Apple Mail and iOS Mail (WebKit) support nearly everything: media queries, web fonts, SVG, flexbox and prefers-color-scheme. Designs that only work there are not acceptable for a product email.
 - Yahoo Mail and AOL: inline styles are safe; grid, CSS variables and web fonts are not.
-- Dark mode: Apple Mail and Outlook.com honour @media (prefers-color-scheme: dark); the Gmail and Outlook apps instead invert colors on their own and ignore those rules. Avoid pure #ffffff and #000000 pairs, and remember that a transparent logo with dark lettering disappears on a dark background (keep the logo on a light tile or band).
 - Mobile: keep the content column within 600 to 640px, body text at least 14px, tap targets at least 44px tall, and use @media (max-width) only as enhancement.
 - Structure: layout with <table role="presentation" cellpadding="0" cellspacing="0" border="0">; inline every structural style; keep a <style> block only for resets, media queries and dark mode; system font stacks (-apple-system, 'Segoe UI', Roboto, Arial, sans-serif); buttons as <a> styled with display:inline-block and padding (bulletproof buttons), never <button>, forms, scripts, iframes, video or audio; https image URLs with alt text, never data: URIs; hex colors.
+
+DARK MODE (two designs in one template)
+- The inline styles are the light design. The dark design is the @media (prefers-color-scheme: dark) block in <style>: it overrides inline colors through classes with !important (.email-body, .email-container, .email-content, .email-footer and so on). Apple Mail and Outlook.com apply it; the Gmail and Outlook apps ignore it and invert colors on their own, so avoid pure #ffffff and #000000 pairs.
+- Keep the two designs in step. When you change or add a color (background, text, border, band, rule), decide what it is in dark mode: give the element a class and add or update its rule in the dark block. Every surface that holds text needs a dark background with light text there; never leave a light band or card in the dark design.
+- {{logo}} swaps to the product's dark-mode logo (light lettering) in dark mode when the product has one. The surface behind {{logo}} must be light in the light design and dark in the dark design: a band that stays light in dark mode makes that logo unreadable.
+- Each turn says which preview the operator is looking at (VIEWING). A request about what they see ("make the background darker", "the header is hard to read") refers to that design: when viewing dark, change the dark block and leave the light inline values alone, unless the request clearly concerns both. Say in the reply which design you changed.
+- If the template has no dark block and the operator asks for dark mode, add one that covers the page background, cards, text, rules and the footer.
 
 HOW TO DECIDE
 - If a request works in Outlook for Windows, Gmail, Apple Mail and Yahoo (or only loses polish somewhere, like square corners in Outlook), apply it, and in the reply name any client where it will look different. decision: applied.
@@ -107,6 +115,8 @@ export function buildTemplateStudioMessages(ctx: TemplateStudioPromptContext): C
     "",
     "CURRENT FINDINGS",
     findingsBlock(ctx.findings),
+    "",
+    `VIEWING: ${ctx.viewing === "dark" ? "the dark mode preview" : "the light mode preview"}`,
     "",
     "OPERATOR MESSAGE",
     "<message>",

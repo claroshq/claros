@@ -238,6 +238,8 @@ export {
   resolveLayout,
   resolveMessageLayout,
   tintHex,
+  shadeHex,
+  layoutHasDarkMode,
   type LayoutWidth,
   type LayoutTemplate,
   type LayoutPlaceholder,
