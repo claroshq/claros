@@ -6,6 +6,8 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-11-30
+
 ### Fixed
 
 - Template studio: a working copy from earlier in the browser tab no longer hides an updated template. The studio kept the template's HTML from when you opened it and, after a Claros upgrade changed a built-in template (Banner in 0.19.0), showed that old version flagged "Unsaved changes", while the Templates page showed the new one. A working copy with no applied change now always follows the saved template (the chat, name and width are kept). One with changes is still restored, with a note when the saved template changed since.
@@ -539,7 +541,8 @@ See the [GitHub Release](https://github.com/claroshq/claros/releases/tag/v0.6.0)
 
 Earlier releases (v0.0.1 to v0.5.2) are listed on the [releases page](https://github.com/claroshq/claros/releases) and as tags.
 
-[Unreleased]: https://github.com/claroshq/claros/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/claroshq/claros/compare/v0.19.1...HEAD
+[0.19.1]: https://github.com/claroshq/claros/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/claroshq/claros/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/claroshq/claros/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/claroshq/claros/compare/v0.16.0...v0.17.0
