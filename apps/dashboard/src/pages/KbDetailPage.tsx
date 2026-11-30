@@ -358,16 +358,16 @@ export default function KbDetailPage() {
       ) : (
         <div>
           <dl className="mb-6 flex flex-wrap gap-x-8 gap-y-2 text-body text-muted-foreground">
-            <div>
+            <div className="max-w-full truncate">
               <dt className="inline">Type: </dt>
               <dd className="inline font-mono text-small">{entry.content_type}</dd>
             </div>
-            <div>
+            <div className="max-w-full truncate">
               <dt className="inline">Source: </dt>
               <dd className="inline font-mono text-small">{entry.source}</dd>
             </div>
             {entry.source_url && (
-              <div>
+              <div className="max-w-full truncate">
                 <dt className="inline">URL: </dt>
                 <dd className="inline">
                   <a
@@ -381,17 +381,17 @@ export default function KbDetailPage() {
                 </dd>
               </div>
             )}
-            <div>
+            <div className="max-w-full truncate">
               <dt className="inline">Category: </dt>
               <dd className="inline font-mono text-small">{entry.category ?? "none"}</dd>
             </div>
             {entry.external_key && (
-              <div>
+              <div className="max-w-full truncate">
                 <dt className="inline">External key: </dt>
                 <dd className="inline font-mono text-small">{entry.external_key}</dd>
               </div>
             )}
-            <div>
+            <div className="max-w-full truncate">
               <dt className="inline">Updated: </dt>
               <dd className="inline font-mono text-small">{formatDateTime(entry.updated_at)}</dd>
             </div>

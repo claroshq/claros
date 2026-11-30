@@ -28,7 +28,7 @@ export function PageHeader({ eyebrow, title, subtitle, actions }: PageHeaderProp
             {eyebrow}
           </p>
         )}
-        <h1 className="mt-2 font-display text-page font-bold tracking-[-0.03em] text-foreground">
+        <h1 className="mt-2 font-display text-page font-bold tracking-[-0.03em] text-foreground [overflow-wrap:anywhere]">
           {title}
         </h1>
         {subtitle && (

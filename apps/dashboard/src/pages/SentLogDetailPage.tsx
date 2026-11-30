@@ -196,7 +196,7 @@ export default function SentLogDetailPage() {
           <SideSection title="Details">
             <dl className="space-y-2.5 text-small">
               <DetailRow label="To">
-                <span className="break-all font-mono">{msg.recipient_address ?? msg.contact.email ?? "-"}</span>
+                <span className="font-mono">{msg.recipient_address ?? msg.contact.email ?? "-"}</span>
               </DetailRow>
               <DetailRow label="Person">
                 <Link to={`/people/${msg.contact_id}`} className="text-accent-text underline underline-offset-4">
@@ -247,7 +247,7 @@ export default function SentLogDetailPage() {
 
           {msg.brain_reasoning && (
             <SideSection title="Why this mail">
-              <p className="max-h-60 overflow-auto whitespace-pre-wrap text-small text-muted-foreground">
+              <p className="max-h-60 overflow-auto whitespace-pre-wrap text-small text-muted-foreground [overflow-wrap:anywhere]">
                 {msg.brain_reasoning}
               </p>
             </SideSection>
@@ -275,7 +275,7 @@ function DetailRow({ label, children }: { label: string; children: React.ReactNo
   return (
     <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-2">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-foreground">{children}</dd>
+      <dd className="min-w-0 truncate text-foreground">{children}</dd>
     </div>
   );
 }
@@ -310,17 +310,17 @@ function TimelineEvent({ event, last }: { event: MessageEvent; last: boolean }) 
         <Icon size={12} strokeWidth={1.5} />
       </span>
       <div className="min-w-0 flex-1 pt-0.5">
-        <p className="text-body text-foreground">
-          <Badge variant={eventVariant(event.event_type)} className="mr-2">
+        <p className="flex items-center gap-2 text-body text-foreground">
+          <Badge variant={eventVariant(event.event_type)} className="shrink-0">
             {label}
           </Badge>
           {event.metadata && typeof (event.metadata as Record<string, unknown>).url === "string" ? (
-            <span className="font-mono text-caption text-muted-foreground">
+            <span className="min-w-0 truncate font-mono text-caption text-muted-foreground">
               {(event.metadata as Record<string, string>).url}
             </span>
           ) : null}
           {event.metadata && typeof (event.metadata as Record<string, unknown>).bounce_type === "string" ? (
-            <span className="font-mono text-caption text-muted-foreground">
+            <span className="min-w-0 truncate font-mono text-caption text-muted-foreground">
               {(event.metadata as Record<string, string>).bounce_type}
               {typeof (event.metadata as Record<string, unknown>).bounce_message === "string"
                 ? ` - ${(event.metadata as Record<string, string>).bounce_message}`
@@ -370,7 +370,7 @@ function MailView({
     <section className="min-w-0">
       <div className="overflow-hidden rounded-lg border border-border bg-card shadow-card">
         <div className="border-b border-border px-5 py-4">
-          <p className="text-title font-semibold text-foreground">{subject ?? "(no subject)"}</p>
+          <p className="text-title font-semibold text-foreground [overflow-wrap:anywhere]">{subject ?? "(no subject)"}</p>
           <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-small text-muted-foreground">
             <span className="min-w-0 truncate">
               To <span className="font-mono text-foreground">{to ?? "-"}</span>

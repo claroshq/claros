@@ -306,8 +306,8 @@ function NameHeading({ contactId, displayName, name }: { contactId: string; disp
 
   if (draft === null) {
     return (
-      <div className="flex items-center gap-1.5">
-        <h1 className="font-display text-display font-bold tracking-[-0.02em] text-foreground">
+      <div className="flex min-w-0 max-w-full items-center gap-1.5">
+        <h1 className="min-w-0 truncate font-display text-display font-bold tracking-[-0.02em] text-foreground">
           {displayName}
         </h1>
         <button
@@ -454,7 +454,7 @@ export default function PersonPage() {
             </span>
           )}
         </div>
-        <p className="mt-1 text-body text-muted-foreground">
+        <p className="mt-1 text-body text-muted-foreground [overflow-wrap:anywhere]">
           {contact.company ? (
             <>
               {contact.company}
@@ -589,7 +589,7 @@ export default function PersonPage() {
                     <div className="flex items-center gap-2">
                       <Link
                         to={`/flows/${m.flow_id}/edit`}
-                        className="text-body font-medium text-accent-text underline underline-offset-4"
+                        className="min-w-0 truncate text-body font-medium text-accent-text underline underline-offset-4"
                       >
                         {m.flow_name}
                       </Link>
@@ -597,7 +597,7 @@ export default function PersonPage() {
                         {m.status}
                       </Badge>
                     </div>
-                    <p className="mt-0.5 text-small text-muted-foreground">
+                    <p className="mt-0.5 text-small text-muted-foreground [overflow-wrap:anywhere]">
                       {"step "}
                       {m.current_step}
                       {" · entered "}

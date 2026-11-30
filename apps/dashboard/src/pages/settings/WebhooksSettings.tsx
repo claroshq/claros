@@ -196,7 +196,7 @@ function EndpointRow({ endpoint, allEvents }: { endpoint: WebhookEndpoint; allEv
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-body font-medium text-foreground">{endpoint.slug}</span>
+            <span className="min-w-0 truncate font-mono text-body font-medium text-foreground">{endpoint.slug}</span>
             {endpoint.read_only && <Badge variant="muted">analytics sink</Badge>}
             <Badge variant={endpoint.enabled ? "success" : "muted"}>{endpoint.enabled ? "enabled" : "disabled"}</Badge>
           </div>

@@ -15,6 +15,7 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 ### Fixed
 
 - Banner template in dark mode: the header band stayed in the light accent tint while the logo swapped to its dark-mode version, so a light logo sat on a light band. The band now takes `{{accent_deep}}` in the dark design. The light design is unchanged. Custom templates saved from Banner keep the old band; open them in the studio, switch to Dark and ask for a dark header band.
+- Dashboard: text no longer runs out of its card. A long template name in the Details card of a sent message ran past the card's edge; long values there, on the person page, template cards, knowledge base, webhooks, Integrate and settings summaries are now cut with an ellipsis, and long words in titles and notes wrap. Every text the dashboard cuts with an ellipsis shows its full text as a tooltip on hover.
 
 ## [0.18.0] - 2026-11-29
 

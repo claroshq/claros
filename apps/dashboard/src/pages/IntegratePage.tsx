@@ -111,23 +111,23 @@ function FirstEventCard() {
           <p className="text-body text-muted-foreground">
             Latest event received. Your integration is working.
           </p>
-          <dl className="grid grid-cols-[96px_1fr] gap-y-1.5 text-body">
+          <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-y-1.5 text-body">
             <dt className="text-muted-foreground">Type</dt>
-            <dd className="font-mono text-small text-foreground">{status.last_event!.type}</dd>
+            <dd className="truncate font-mono text-small text-foreground">{status.last_event!.type}</dd>
             {status.last_event!.event_name && (
               <>
                 <dt className="text-muted-foreground">Event</dt>
-                <dd className="font-mono text-small text-foreground">{status.last_event!.event_name}</dd>
+                <dd className="truncate font-mono text-small text-foreground">{status.last_event!.event_name}</dd>
               </>
             )}
             <dt className="text-muted-foreground">User</dt>
-            <dd className="font-mono text-small text-foreground">{status.last_event!.user_id}</dd>
+            <dd className="truncate font-mono text-small text-foreground">{status.last_event!.user_id}</dd>
             <dt className="text-muted-foreground">Received</dt>
-            <dd className="font-mono text-small text-foreground">
+            <dd className="truncate font-mono text-small text-foreground">
               {formatTimestamp(status.last_event!.received_at)}
             </dd>
             <dt className="text-muted-foreground">Last 24h</dt>
-            <dd className="font-mono text-small text-foreground">
+            <dd className="truncate font-mono text-small text-foreground">
               {status.events_last_24h} {status.events_last_24h === 1 ? "event" : "events"}
             </dd>
           </dl>

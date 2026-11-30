@@ -115,14 +115,14 @@ function TemplateCard({ t, scheme }: { t: LayoutSummary; scheme: EmailColorSchem
         {t.preview_html ? <ScaledPreview html={t.preview_html} width={t.width} title={`${t.name} preview`} scheme={scheme} /> : <Skeleton className="h-[280px] w-full" />}
       </button>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <p className="mr-auto text-lead font-medium text-foreground">{t.name}</p>
+        <p className="mr-auto min-w-0 truncate text-lead font-medium text-foreground">{t.name}</p>
         {t.in_use && <Badge variant="success">In use</Badge>}
         {(t.flow_count ?? 0) > 0 && <Badge variant="accent">{t.flow_count === 1 ? "1 flow" : `${t.flow_count} flows`}</Badge>}
         <Badge variant="neutral">{t.width === "wide" ? "Wide" : "Narrow"}</Badge>
         {t.dark_mode === false && <Badge variant="warning" title="This template has no dark mode styles. Open it in the studio to add them.">Light only</Badge>}
         <Badge variant={t.kind === "custom" ? "accent" : "muted"}>{t.kind === "custom" ? "Custom" : "Built-in"}</Badge>
       </div>
-      {t.description && <p className="mt-2 text-small text-muted-foreground">{t.description}</p>}
+      {t.description && <p className="mt-2 text-small text-muted-foreground [overflow-wrap:anywhere]">{t.description}</p>}
       {error && <p className="mt-2 text-small text-danger" role="alert">{error}</p>}
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
         <Button size="sm" variant="outline" onClick={open}>
