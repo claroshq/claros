@@ -6,6 +6,10 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+### Fixed
+
+- Template studio: a working copy from earlier in the browser tab no longer hides an updated template. The studio kept the template's HTML from when you opened it and, after a Claros upgrade changed a built-in template (Banner in 0.19.0), showed that old version flagged "Unsaved changes", while the Templates page showed the new one. A working copy with no applied change now always follows the saved template (the chat, name and width are kept). One with changes is still restored, with a note when the saved template changed since.
+
 ## [0.19.0] - 2026-11-30
 
 ### Added

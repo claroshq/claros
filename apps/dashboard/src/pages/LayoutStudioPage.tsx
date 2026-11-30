@@ -31,6 +31,7 @@ import { useLayout, useSaveLayout, useUseLayout } from "../layouts.js";
 import { assistLayout, previewLayout, LayoutApiError, type LayoutFinding, type LayoutWidth, type StudioDecision, type StudioTurn } from "../api.js";
 import { selectedProductSlug } from "../product.js";
 import { forceColorScheme } from "../lib/email-color-scheme.js";
+import { resumeStudioSession } from "../lib/studio-session.js";
 import { PreviewSchemeToggle, usePreviewScheme } from "./LayoutsPage.js";
 
 interface ChatMessage {
@@ -49,6 +50,8 @@ interface Session {
   name: string;
   messages: ChatMessage[];
   undo: string[];
+  /** The saved source this working copy started from. */
+  base?: string;
 }
 
 const SUGGESTIONS = [
@@ -122,6 +125,7 @@ export function LayoutStudioPage() {
 
   const [session, setSession] = useState<Session | null>(null);
   const [restored, setRestored] = useState(false);
+  const [outdated, setOutdated] = useState(false);
   const [previewHtml, setPreviewHtml] = useState<string>("");
   const [findings, setFindings] = useState<LayoutFinding[]>([]);
   const [input, setInput] = useState("");
@@ -142,13 +146,13 @@ export function LayoutStudioPage() {
   // Start (or resume) the session once the saved template is loaded.
   useEffect(() => {
     if (!saved) return;
-    const stored = loadSession(ref);
-    if (stored && (stored.source !== saved.source || stored.messages.length > 0)) {
-      setSession(stored);
-      setRestored(stored.source !== saved.source);
-      void previewLayout(stored.source, stored.width).then((p) => { setPreviewHtml(p.html); setFindings(p.findings); }).catch(() => undefined);
+    const r = resumeStudioSession<Session>(loadSession(ref), { source: saved.source, width: saved.width, name: saved.name });
+    setSession(r.session);
+    setRestored(r.restored);
+    setOutdated(r.outdated);
+    if (r.session.source !== saved.source || r.session.width !== saved.width) {
+      void previewLayout(r.session.source, r.session.width).then((p) => { setPreviewHtml(p.html); setFindings(p.findings); }).catch(() => undefined);
     } else {
-      setSession({ source: saved.source, width: saved.width, name: saved.name, messages: [], undo: [] });
       setPreviewHtml(q.data!.preview_html);
       setFindings(q.data!.findings);
     }
@@ -238,9 +242,10 @@ export function LayoutStudioPage() {
   const discard = async () => {
     if (!saved) return;
     if (!window.confirm("Discard your changes and this chat?")) return;
-    const fresh = { source: saved.source, width: saved.width, name: saved.name, messages: [], undo: [] };
+    const fresh = { source: saved.source, width: saved.width, name: saved.name, messages: [], undo: [], base: saved.source };
     setSession(fresh);
     setRestored(false);
+    setOutdated(false);
     setHtmlDraft(null);
     await refreshPreview(saved.source, saved.width).catch(() => undefined);
   };
@@ -257,11 +262,12 @@ export function LayoutStudioPage() {
           const finish = () => {
             if (isBuiltin) {
               saveSession(ref, null);
-              saveSession(res.template.ref, { ...session, name: res.template.name });
+              saveSession(res.template.ref, { ...session, name: res.template.name, base: res.template.source });
               navigate(`/templates/${encodeURIComponent(res.template.ref)}`, { replace: true });
             } else {
-              setSession({ ...session, name: res.template.name });
+              setSession({ ...session, name: res.template.name, base: res.template.source });
               setRestored(false);
+              setOutdated(false);
             }
             setSavedNote(andUse ? "Saved. Every email of this product now uses this template." : "Saved.");
           };
@@ -361,7 +367,11 @@ export function LayoutStudioPage() {
           )}
           {savedNote && <p className="text-small text-success" role="status">{savedNote}</p>}
           {restored && !saveError && !savedNote && (
-            <p className="text-small text-muted-foreground" role="status">Restored your unsaved changes from earlier in this tab.</p>
+            <p className="text-small text-muted-foreground" role="status">
+              {outdated
+                ? "Restored your unsaved changes from earlier in this tab. The saved template has changed since you made them (a Claros upgrade or another tab); Discard to start from the current version."
+                : "Restored your unsaved changes from earlier in this tab."}
+            </p>
           )}
         </div>
       )}
