@@ -316,6 +316,13 @@ both canvases (measured below).
   brand-colored; a loading state is absence of content, not a brand moment.
 - Error states are banners: `--danger-soft` surface, `--danger` border,
   `--fg` text, and a retry action when retry is possible.
+- Text never leaves its card, rail or cell. A one-line value (name,
+  address, template ref, URL) that does not fit is cut with an ellipsis
+  (`min-w-0 truncate`), and its full text is the tooltip: the dashboard
+  sets it for every cut text (`src/lib/truncation-titles.ts`), so a
+  component only writes `title` when the tooltip should say more than the
+  text. Prose wraps, and breaks inside a long word if it has to
+  (`[overflow-wrap:anywhere]`).
 
 ## 10. Components
 

@@ -55,8 +55,8 @@ export default function ProfileSettings() {
     >
       <SummaryList>
         <SummaryItem label="Email">
-          <span className="flex items-center gap-2">
-            {p.email}
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 truncate">{p.email}</span>
             <Badge variant="neutral">{p.role}</Badge>
           </span>
         </SummaryItem>

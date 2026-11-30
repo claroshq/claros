@@ -1118,7 +1118,7 @@ function ReviewView({ approvedCount, attentionCount }: { approvedCount: number; 
               </div>
 
               <div className="mt-4 flex items-start gap-3">
-                <h2 className="min-w-0 flex-1 text-heading font-semibold tracking-[-0.015em] text-foreground">
+                <h2 className="min-w-0 flex-1 text-heading font-semibold tracking-[-0.015em] text-foreground [overflow-wrap:anywhere]">
                   {selected.subject ?? "(no subject)"}
                 </h2>
                 <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 pt-0.5">

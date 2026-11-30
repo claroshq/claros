@@ -6,6 +6,10 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+### Fixed
+
+- Dashboard: text no longer runs out of its card. A long template name in the Details card of a sent message ran past the card's edge; long values there, on the person page, template cards, knowledge base, webhooks, Integrate and settings summaries are now cut with an ellipsis, and long words in titles and notes wrap. Every text the dashboard cuts with an ellipsis shows its full text as a tooltip on hover.
+
 ## [0.18.0] - 2026-11-29
 
 ### Added

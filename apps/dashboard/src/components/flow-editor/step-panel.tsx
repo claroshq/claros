@@ -531,7 +531,7 @@ export function StepPanel({ index, count, step, previousDelayLabel, isSchedule, 
           <FixedCopyEditor step={step} copy={copy} onStep={onStep} onCopy={onCopy} env={env} sharedWith={sharedWith} stepIndex={index} />
         )}
         {mode === "fixed" && !copy && (
-          <p className="text-body text-muted-foreground">Loading the copy of template <code className="font-mono text-small">{String(step.template_ref)}</code>...</p>
+          <p className="text-body text-muted-foreground [overflow-wrap:anywhere]">Loading the copy of template <code className="font-mono text-small">{String(step.template_ref)}</code>...</p>
         )}
         {mode === "ai" && <AiEditor step={step} onStep={onStep} env={env} stepIndex={index} />}
         {mode === "choose" && <ChooseEditor step={step} onStep={onStep} env={env} stepIndex={index} />}

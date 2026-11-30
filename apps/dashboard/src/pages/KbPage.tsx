@@ -513,7 +513,7 @@ export default function KbPage() {
                         <section key={group.name} aria-label={showGroupHeaders ? groupLabel(group.name) : undefined}>
                           {showGroupHeaders && (
                             <div className="mb-3 flex items-baseline gap-2">
-                              <h2 className="text-title font-semibold leading-6 tracking-[-0.01em] text-foreground">
+                              <h2 className="min-w-0 truncate text-title font-semibold leading-6 tracking-[-0.01em] text-foreground">
                                 {groupLabel(group.name)}
                               </h2>
                               <span className="text-body font-medium tabular-nums text-subtle-foreground">
@@ -521,8 +521,8 @@ export default function KbPage() {
                               </span>
                               {group.name !== UNCATEGORIZED && groupLabel(group.name).toLowerCase() !== group.name.toLowerCase() && (
                                 <code
-                                  className="ml-auto font-mono text-caption text-subtle-foreground"
-                                  title="Category key, as a step's kb_select names it"
+                                  className="ml-auto min-w-0 truncate font-mono text-caption text-subtle-foreground"
+                                  title={`Category key, as a step's kb_select names it: ${group.name}`}
                                 >
                                   {group.name}
                                 </code>

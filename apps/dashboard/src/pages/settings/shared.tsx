@@ -123,12 +123,15 @@ export function SummaryItem({
   children: React.ReactNode;
 }) {
   return (
-    <div className={span ? "col-span-full" : undefined}>
+    <div className={cn("min-w-0", span && "col-span-full")}>
       <dt className="text-small text-muted-foreground">{label}</dt>
       <dd
         className={cn(
           "mt-0.5 text-body text-foreground",
           mono && "font-mono text-small",
+          // A one-cell machine value (address, model, key) stays on one line
+          // and is cut with an ellipsis; everything else wraps inside its cell.
+          mono && !span ? "truncate" : "[overflow-wrap:anywhere]",
         )}
       >
         {children}
