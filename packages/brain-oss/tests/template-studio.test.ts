@@ -111,5 +111,11 @@ describe("prompt", () => {
     expect(msgs.at(-1)!.content).toContain("<current_template>");
     expect(msgs.at(-1)!.content).toContain("make it blue");
     expect(msgs.at(-1)!.content).toContain("CURRENT FINDINGS");
+    expect(msgs.at(-1)!.content).toContain("VIEWING: the light mode preview");
+  });
+  it("tells the model which design the operator is looking at", () => {
+    const msgs = buildTemplateStudioMessages({ ...ctx("make the background darker"), source: classic.source, viewing: "dark" });
+    expect(msgs.at(-1)!.content).toContain("VIEWING: the dark mode preview");
+    for (const s of ["prefers-color-scheme: dark", "{{accent_deep}}", "dark-mode logo"]) expect(TEMPLATE_STUDIO_SYSTEM_PROMPT).toContain(s);
   });
 });

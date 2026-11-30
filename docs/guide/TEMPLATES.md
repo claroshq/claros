@@ -22,6 +22,14 @@ Narrow templates center a column and wrap it in an Outlook ghost table, because 
 
 Every template follows the same email rules: tables for structure, inline styles, a system font stack, no background images, no web fonts, a dark mode block for the clients that honour it, and nothing that breaks when a client strips `<style>`.
 
+## Light and dark design
+
+A template carries two designs. The inline styles are the light one. The dark one is the `@media (prefers-color-scheme: dark)` block in `<style>`, which overrides the light colors through classes. Apple Mail and Outlook.com show the dark design to readers in dark mode; the Gmail and Outlook apps ignore it and invert colors on their own.
+
+Every built-in template has both. The **Light** and **Dark** switch on the Templates page and in the studio shows either design, whatever theme your computer or the dashboard is in; it starts in the dashboard's theme. A template without a dark design is tagged **Light only** on its card, and the studio's client checks note it.
+
+The logo swaps to the [dark-mode logo](INSTALLATION.md#dark-mode-logo) in the dark design when the product has one, so the surface behind `{{logo}}` has to go dark there too: `{{accent_soft}}` suits a band in the light design, `{{accent_deep}}` in the dark one.
+
 ## Choosing the template in use
 
 On the Templates page, pick **Use for this product** on a template card. Over the API (owner session, or an admin key with the `config` scope):
@@ -60,8 +68,10 @@ Open any template with **Edit in studio**. The preview shows the template with y
 
 1. Describe a change in plain words: "make the body text 16px", "center the logo", "make the header band dark navy", "round the corners of the card".
 2. The preview is frosted while the change is applied, then shows the new version. The assistant says what it changed.
-3. Keep going with more changes, or **Undo** the last one. **Desktop** and **Phone** switch the preview width; **HTML** shows the source, which you can also edit by hand.
+3. Keep going with more changes, or **Undo** the last one. **Desktop** and **Phone** switch the preview width, **Light** and **Dark** the design shown; **HTML** shows the source, which you can also edit by hand.
 4. **Save** (custom templates) or **Save as new template** (built-in templates, which never change) when it looks right. **Save and use** also makes it the product's template.
+
+The assistant knows which design you are looking at. With **Dark** selected, "make the background darker" or "the header is hard to read" changes the dark design and leaves the light one alone; say "in both" to change both. On a template with no dark design, the studio offers **Add dark mode** when you switch to Dark.
 
 Nothing reaches your contacts until you save and the template is in use. The working copy and the chat stay in the browser tab until you save or discard them, so you can work on several templates side by side.
 
@@ -106,6 +116,7 @@ When an assistant change introduces a new finding, the chat message lists it.
 | `{{brand_name}}` | The brand name (Settings, Branding), else the product name. |
 | `{{accent_color}}` | The accent color. |
 | `{{accent_soft}}` | The accent color mixed with white, for light bands and backgrounds. |
+| `{{accent_deep}}` | The accent color mixed with black, for bands and backgrounds in the dark design. |
 | `{{footer_text}}` | The footer line, by default "You are receiving this email because you have an account with ...". |
 
 Placeholders are filled in one pass: text inside the message body is never read as a placeholder. Contact merge variables such as `{{contact.first_name}}` work in the message text, not in templates.
@@ -116,13 +127,13 @@ All routes take the product from the session or the `X-Claros-Product` header li
 
 | Route | Role | Does |
 |---|---|---|
-| `GET /v1/layouts` | member, admin key `config` | Every template (`ref`, `kind`, `name`, `description`, `width`, `based_on`, `in_use`, `flow_count`) and `active`, the product's default ref. `?previews=true` adds `preview_html` per template. |
+| `GET /v1/layouts` | member, admin key `config` | Every template (`ref`, `kind`, `name`, `description`, `width`, `based_on`, `dark_mode`, `in_use`, `flow_count`) and `active`, the product's default ref. `?previews=true` adds `preview_html` per template. |
 | `GET /v1/layouts/:ref` | member, admin key `config` | One template with its `source`, its `findings` and a `preview_html`. |
 | `POST /v1/layouts` | owner, admin key `config` | Create a template: `name`, `width` (`narrow` or `wide`), `source`, optional `description` and `based_on`. `422` with `findings` when it cannot be saved. |
 | `PUT /v1/layouts/:id` | owner, admin key `config` | Change `name`, `description`, `width` or `source` of a custom template. Built-in templates answer `409`. |
 | `DELETE /v1/layouts/:id` | owner, admin key `config` | Delete a custom template. The template in use, and one a flow uses, answer `409`. |
 | `PUT /v1/layouts/active` | owner, admin key `config` | `{"template": ref}`: use this template for the product. |
 | `POST /v1/layouts/preview` | member | `{"source", "width"}`: the rendered sample and the findings, without saving. |
-| `POST /v1/layouts/assist` | owner | One studio turn: `{"source", "width", "message", "history"}` where `history` is the earlier `{role, content}` turns. Answers `decision` (`applied`, `proposed`, `answered`, `off_topic` or `failed`), `reply`, the new `source` when applied, `findings`, `new_findings` and `preview_html`. `422` without an LLM provider. Nothing is stored. |
+| `POST /v1/layouts/assist` | owner | One studio turn: `{"source", "width", "message", "history"}` where `history` is the earlier `{role, content}` turns; optional `color_scheme` (`light` or `dark`) says which design the operator is looking at. Answers `decision` (`applied`, `proposed`, `answered`, `off_topic` or `failed`), `reply`, the new `source` when applied, `findings`, `new_findings` and `preview_html`. `422` without an LLM provider. Nothing is stored. |
 
 `GET /v1/capabilities` lists the feature `email_templates`. Templates behave the same on Postgres and D1; Workers installs need `npx @claroshq/claros upgrade` for the new table.

@@ -8,7 +8,7 @@
  * so its advice and this list never disagree. Pure logic, no I/O; pattern
  * matching on the source, not a full HTML parser.
  */
-import { LAYOUT_MAX_BYTES, LAYOUT_PLACEHOLDERS, REQUIRED_PLACEHOLDERS } from "./layout-templates.js";
+import { LAYOUT_MAX_BYTES, LAYOUT_PLACEHOLDERS, REQUIRED_PLACEHOLDERS, layoutHasDarkMode } from "./layout-templates.js";
 
 export type LintSeverity = "error" | "warning" | "info";
 
@@ -170,6 +170,9 @@ export function lintLayoutSource(source: string): LintIssue[] {
   const layoutTables = [...markup.matchAll(/<table\b[^>]*>/gi)].filter((m) => !/role\s*=\s*["']presentation["']/i.test(m[0])).length;
   if (layoutTables > 0) {
     add("info", "table_role", `${layoutTables} table${layoutTables > 1 ? "s lack" : " lacks"} role="presentation", so screen readers announce layout as data tables.`, [], 'Add role="presentation" to every layout table.');
+  }
+  if (!layoutHasDarkMode(markup)) {
+    add("info", "no_dark_mode", "The template has no dark mode styles, so mail clients in dark mode show the light design or invert its colors on their own.", ["Apple Mail", OUTLOOK_COM], "Add an @media (prefers-color-scheme: dark) block in <style> with dark backgrounds and light text for each surface.");
   }
   if (!/\{\{\s*preheader\s*\}\}/.test(source)) {
     add("info", "no_preheader", "The template has no {{preheader}}, so the inbox preview shows the first words of the email instead of the step's preview text.", [], "Place {{preheader}} right after <body>.");

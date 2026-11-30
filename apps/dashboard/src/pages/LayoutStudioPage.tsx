@@ -4,6 +4,11 @@
  * (below on small screens). While a change is applied the preview is
  * frosted; the new version replaces it when the model answers.
  *
+ * The preview shows the light or the dark design of the template (the
+ * Light / Dark switch; it starts in the dashboard's theme). The assistant
+ * is told which one the operator is looking at, so "make the background
+ * darker" changes that design.
+ *
  * The working copy lives in sessionStorage per product and template, so
  * several templates can be in progress at once and a reload keeps the
  * chat. Nothing reaches the product until Save. A built-in template is
@@ -25,6 +30,8 @@ import { Skeleton } from "../components/ui/skeleton.js";
 import { useLayout, useSaveLayout, useUseLayout } from "../layouts.js";
 import { assistLayout, previewLayout, LayoutApiError, type LayoutFinding, type LayoutWidth, type StudioDecision, type StudioTurn } from "../api.js";
 import { selectedProductSlug } from "../product.js";
+import { forceColorScheme } from "../lib/email-color-scheme.js";
+import { PreviewSchemeToggle, usePreviewScheme } from "./LayoutsPage.js";
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -121,6 +128,7 @@ export function LayoutStudioPage() {
   const [pending, setPending] = useState(false);
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [view, setView] = useState<"preview" | "html">("preview");
+  const [scheme, setScheme] = usePreviewScheme();
   const [showChecks, setShowChecks] = useState(false);
   const [htmlDraft, setHtmlDraft] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<{ message: string; findings: LayoutFinding[] } | null>(null);
@@ -181,7 +189,7 @@ export function LayoutStudioPage() {
     setSession(withUser);
     setPending(true);
     try {
-      const r = await assistLayout({ source: session.source, width: session.width, message, history });
+      const r = await assistLayout({ source: session.source, width: session.width, message, history, color_scheme: scheme });
       const introduced = r.findings.filter((f) => r.new_findings.includes(f.rule));
       const reply: ChatMessage = { role: "assistant", content: r.reply, decision: r.decision, introduced };
       setSession((s) => {
@@ -269,6 +277,9 @@ export function LayoutStudioPage() {
     if (dirty && !window.confirm("You have unsaved changes. Leave anyway? They stay here until you close the tab.")) return;
     navigate("/templates");
   };
+
+  const shownHtml = useMemo(() => forceColorScheme(previewHtml, scheme), [previewHtml, scheme]);
+  const noDarkDesign = findings.some((f) => f.rule === "no_dark_mode");
 
   const counts = useMemo(() => ({
     errors: findings.filter((f) => f.severity === "error").length,
@@ -390,6 +401,7 @@ export function LayoutStudioPage() {
                 ))}
               </div>
             )}
+            {view === "preview" && <PreviewSchemeToggle scheme={scheme} onChange={setScheme} compact />}
             <label className="flex items-center gap-1.5 text-small text-muted-foreground">
               Width
               <select
@@ -417,6 +429,16 @@ export function LayoutStudioPage() {
             </div>
           )}
 
+          {view === "preview" && scheme === "dark" && noDarkDesign && (
+            <div className="flex flex-wrap items-center gap-3 border-b border-border bg-background px-4 py-2.5 text-small text-muted-foreground" role="status">
+              <span className="min-w-0 flex-1">This template has no dark mode styles, so dark mode looks the same here. Mail clients in dark mode show the light design or invert its colors on their own.</span>
+              <Button size="sm" variant="outline" disabled={pending || noLlm} onClick={() => void send("Add a dark mode design to this template: dark backgrounds and light text for every surface, matching the light design.")}>
+                <Sparkles strokeWidth={1.5} />
+                Add dark mode
+              </Button>
+            </div>
+          )}
+
           <div className="relative min-h-0 flex-1 overflow-hidden">
             {view === "preview" ? (
               <div className="flex h-full justify-center overflow-auto p-4">
@@ -424,7 +446,7 @@ export function LayoutStudioPage() {
                   sandbox=""
                   referrerPolicy="no-referrer"
                   title="Template preview"
-                  srcDoc={previewHtml}
+                  srcDoc={shownHtml}
                   className="h-full min-h-[480px] rounded-md border border-border bg-white transition-[width] duration-(--dur-med)"
                   style={{ width: device === "mobile" ? 390 : "100%" }}
                 />

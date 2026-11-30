@@ -3,12 +3,16 @@
  * each with a live preview rendered with the product's brand and a sample
  * message. One is in use; any can be opened in the template studio.
  *
+ * Previews show the light or the dark design of each template. They
+ * start in the dashboard's theme and the Light / Dark switch changes all
+ * of them; a template without a dark design is tagged "Light only".
+ *
  * Previews are model- or operator-authored HTML: they render in a
  * sandboxed iframe (docs/BRAND.md, Isolated content), scaled to the card.
  */
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { LayoutTemplate, Sparkles, Trash2 } from "lucide-react";
+import { LayoutTemplate, Moon, Sparkles, Sun, Trash2 } from "lucide-react";
 import { PageHeader } from "../components/page-header.js";
 import { EmptyState } from "../components/empty-state.js";
 import { Button } from "../components/ui/button.js";
@@ -16,6 +20,8 @@ import { Badge } from "../components/ui/badge.js";
 import { Skeleton } from "../components/ui/skeleton.js";
 import { useDeleteLayout, useLayouts, useUseLayout } from "../layouts.js";
 import type { LayoutSummary, LayoutWidth } from "../api.js";
+import { forceColorScheme, type EmailColorScheme } from "../lib/email-color-scheme.js";
+import { useResolvedTheme } from "../lib/theme.js";
 
 type Filter = "all" | LayoutWidth;
 
@@ -23,8 +29,48 @@ type Filter = "all" | LayoutWidth;
 const FRAME_WIDTH: Record<LayoutWidth, number> = { narrow: 720, wide: 1100 };
 const FRAME_HEIGHT = 900;
 
-/** An email preview scaled to the width of its container. */
-export function ScaledPreview({ html, width, title, height = 280 }: { html: string; width: LayoutWidth; title: string; height?: number }) {
+/**
+ * The color mode email previews are shown in: the dashboard's theme until
+ * the operator picks one, then their choice (for this page visit).
+ */
+export function usePreviewScheme(): [EmailColorScheme, (s: EmailColorScheme) => void] {
+  const theme = useResolvedTheme();
+  const [chosen, setChosen] = useState<EmailColorScheme | null>(null);
+  return [chosen ?? theme, setChosen];
+}
+
+/** Light / Dark switch for email previews; compact shows the icons only. */
+export function PreviewSchemeToggle({ scheme, onChange, compact = false }: { scheme: EmailColorScheme; onChange: (s: EmailColorScheme) => void; compact?: boolean }) {
+  return (
+    <div className={`inline-flex rounded-md border border-border p-0.5 ${compact ? "bg-background" : "bg-sunken"}`} role="group" aria-label="Preview color mode">
+      {(["light", "dark"] as const).map((m) => {
+        const on = scheme === m;
+        const Icon = m === "light" ? Sun : Moon;
+        const label = m === "light" ? "Light" : "Dark";
+        return (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={on}
+            title={`Preview in ${m} mode`}
+            aria-label={compact ? `Preview in ${m} mode` : undefined}
+            onClick={() => onChange(m)}
+            className={`inline-flex items-center gap-1.5 rounded-sm font-medium text-small transition-colors duration-(--dur-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              compact ? "h-7 w-8 justify-center" : "h-8 px-3"
+            } ${on ? (compact ? "bg-sunken text-foreground" : "bg-card text-foreground shadow-card") : "text-muted-foreground hover:text-foreground"}`}
+          >
+            <Icon size={14} strokeWidth={1.5} aria-hidden="true" />
+            {!compact && label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** An email preview scaled to the width of its container, in the given color mode. */
+export function ScaledPreview({ html, width, title, height = 280, scheme }: { html: string; width: LayoutWidth; title: string; height?: number; scheme: EmailColorScheme }) {
+  const doc = useMemo(() => forceColorScheme(html, scheme), [html, scheme]);
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.4);
   useEffect(() => {
@@ -42,16 +88,16 @@ export function ScaledPreview({ html, width, title, height = 280 }: { html: stri
         sandbox=""
         referrerPolicy="no-referrer"
         title={title}
-        srcDoc={html}
+        srcDoc={doc}
         tabIndex={-1}
         className="pointer-events-none absolute left-0 top-0 origin-top-left border-0"
-        style={{ width: FRAME_WIDTH[width], height: FRAME_HEIGHT, transform: `scale(${scale})` }}
+        style={{ width: FRAME_WIDTH[width], height: Math.max(FRAME_HEIGHT, Math.ceil(height / scale)), transform: `scale(${scale})` }}
       />
     </div>
   );
 }
 
-function TemplateCard({ t }: { t: LayoutSummary }) {
+function TemplateCard({ t, scheme }: { t: LayoutSummary; scheme: EmailColorScheme }) {
   const navigate = useNavigate();
   const use = useUseLayout();
   const del = useDeleteLayout();
@@ -66,13 +112,14 @@ function TemplateCard({ t }: { t: LayoutSummary }) {
         className="block w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         aria-label={`Open ${t.name} in the studio`}
       >
-        {t.preview_html ? <ScaledPreview html={t.preview_html} width={t.width} title={`${t.name} preview`} /> : <Skeleton className="h-[280px] w-full" />}
+        {t.preview_html ? <ScaledPreview html={t.preview_html} width={t.width} title={`${t.name} preview`} scheme={scheme} /> : <Skeleton className="h-[280px] w-full" />}
       </button>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <p className="mr-auto text-lead font-medium text-foreground">{t.name}</p>
         {t.in_use && <Badge variant="success">In use</Badge>}
         {(t.flow_count ?? 0) > 0 && <Badge variant="accent">{t.flow_count === 1 ? "1 flow" : `${t.flow_count} flows`}</Badge>}
         <Badge variant="neutral">{t.width === "wide" ? "Wide" : "Narrow"}</Badge>
+        {t.dark_mode === false && <Badge variant="warning" title="This template has no dark mode styles. Open it in the studio to add them.">Light only</Badge>}
         <Badge variant={t.kind === "custom" ? "accent" : "muted"}>{t.kind === "custom" ? "Custom" : "Built-in"}</Badge>
       </div>
       {t.description && <p className="mt-2 text-small text-muted-foreground">{t.description}</p>}
@@ -119,6 +166,7 @@ function TemplateCard({ t }: { t: LayoutSummary }) {
 export function LayoutsPage() {
   const q = useLayouts();
   const [filter, setFilter] = useState<Filter>("all");
+  const [scheme, setScheme] = usePreviewScheme();
   const navigate = useNavigate();
   const templates = (q.data?.templates ?? []).filter((t) => filter === "all" || t.width === filter);
   const inUse = q.data?.templates.find((t) => t.in_use);
@@ -140,21 +188,24 @@ export function LayoutsPage() {
         }
       />
 
-      <div className="mb-6 inline-flex rounded-md border border-border bg-sunken p-0.5" role="tablist" aria-label="Filter by width">
-        {(["all", "narrow", "wide"] as const).map((f) => (
-          <button
-            key={f}
-            type="button"
-            role="tab"
-            aria-selected={filter === f}
-            onClick={() => setFilter(f)}
-            className={`h-8 rounded-sm px-3 text-small font-medium transition-colors duration-(--dur-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              filter === f ? "bg-card text-foreground shadow-card" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {f === "all" ? "All" : f === "narrow" ? "Narrow" : "Wide"}
-          </button>
-        ))}
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <div className="inline-flex rounded-md border border-border bg-sunken p-0.5" role="tablist" aria-label="Filter by width">
+          {(["all", "narrow", "wide"] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              role="tab"
+              aria-selected={filter === f}
+              onClick={() => setFilter(f)}
+              className={`h-8 rounded-sm px-3 text-small font-medium transition-colors duration-(--dur-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                filter === f ? "bg-card text-foreground shadow-card" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {f === "all" ? "All" : f === "narrow" ? "Narrow" : "Wide"}
+            </button>
+          ))}
+        </div>
+        <PreviewSchemeToggle scheme={scheme} onChange={setScheme} />
       </div>
 
       {q.isLoading && (
@@ -182,12 +233,12 @@ export function LayoutsPage() {
 
       {q.data && templates.length > 0 && (
         <ul className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-          {templates.map((t) => <TemplateCard key={t.ref} t={t} />)}
+          {templates.map((t) => <TemplateCard key={t.ref} t={t} scheme={scheme} />)}
         </ul>
       )}
 
       <p className="mt-8 text-small text-muted-foreground">
-        Templates use your <Link to="/settings/branding" className="text-accent-text underline">branding</Link> (logo, accent color, footer text). Every template keeps the unsubscribe link and postal address. A flow can use its own template: choose it in the flow&apos;s delivery settings.
+        Templates use your <Link to="/settings/branding" className="text-accent-text underline">branding</Link> (logo, accent color, footer text). Every template keeps the unsubscribe link and postal address. Mail clients in dark mode show a template's dark design; one tagged Light only has none yet. A flow can use its own template: choose it in the flow&apos;s delivery settings.
       </p>
     </div>
   );
