@@ -22,7 +22,7 @@
  *
  * Pure logic, no I/O: the stored custom templates are loaded by the caller.
  */
-import { esc, safeAccentColor, clampLogoHeight, preheaderHtml, applyWideBodyLayout, type EmailShellInput } from "./email-shell-parts.js";
+import { esc, safeAccentColor, clampLogoHeight, preheaderHtml, applyWideBodyLayout, markBodyButtons, type EmailShellInput } from "./email-shell-parts.js";
 import { CLASSIC_SOURCE, WIDE_SOURCE, LETTER_SOURCE, BANNER_SOURCE, COMPACT_SOURCE, BROADSHEET_SOURCE, CANVAS_SOURCE } from "./layout-builtins.js";
 
 /** Widths a template is designed for. "wide" also gives body paragraphs a readable measure. */
@@ -227,7 +227,7 @@ export function layoutValues(input: EmailShellInput, width: LayoutWidth): Record
     ? `<p class="email-eyebrow" style="margin:0 0 12px 0;font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:${accent};">${esc(input.eyebrow)}</p>\n`
     : "";
   return {
-    body: width === "wide" ? applyWideBodyLayout(input.bodyHtml) : input.bodyHtml,
+    body: width === "wide" ? applyWideBodyLayout(input.bodyHtml) : markBodyButtons(input.bodyHtml),
     compliance_footer: input.complianceFooterHtml,
     preheader: preheaderHtml(input.preheader),
     eyebrow,

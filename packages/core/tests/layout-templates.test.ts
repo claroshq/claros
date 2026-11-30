@@ -314,6 +314,27 @@ describe("dark design", () => {
     expect(lintLayoutSource(lightOnly).find((i) => i.rule === "no_dark_mode")?.severity).toBe("info");
   });
 
+  it("every built-in template styles body links, buttons, quotes and code in its dark design", () => {
+    for (const b of BUILTIN_LAYOUTS) {
+      const dark = b.source.match(/@media \(prefers-color-scheme: dark\) \{([\s\S]*?)\n\}/)![1]!;
+      for (const rule of [".email-content a {", ".email-content a.email-button", ".email-content blockquote", ".email-content pre", ".email-content hr"]) {
+        expect(dark, `${b.key}: ${rule}`).toContain(rule);
+      }
+      expect(b.source, b.key).toMatch(/class="[^"]*email-content/);
+    }
+  });
+
+  it("marks body buttons in narrow templates too, and leaves text links alone", () => {
+    const html = renderLayout(builtinLayout("letter")!, {
+      bodyHtml: '<p><a href="https://x.test/t" style="color:#2563eb;">text</a> <a href="https://x.test/b" style="display:inline-block;padding:12px;">Go</a></p>',
+      brand: {},
+      tenantName: "Acme",
+      complianceFooterHtml: "<p>u</p>",
+    });
+    expect(html).toContain('<a href="https://x.test/t" style="color:#2563eb;">text</a>');
+    expect(html).toContain('<a class="email-button" href="https://x.test/b"');
+  });
+
   it("shadeHex mixes with black", () => {
     expect(shadeHex("#ffffff", 0.5)).toBe("#808080");
     expect(shadeHex("#f00", 0)).toBe("#ff0000");
