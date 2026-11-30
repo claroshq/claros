@@ -6,6 +6,8 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-11-30
+
 ### Added
 
 - Templates and the template studio show the light or the dark design of a template. A **Light** / **Dark** switch on the Templates page and in the studio's preview bar picks the design; it starts in the dashboard's theme. Previews used to follow the operating system's color mode, so a dashboard in the light theme on a computer in dark mode showed dark emails. A template without a dark design (no `@media (prefers-color-scheme: dark)` block) is tagged **Light only** on its card, the client checks note it (`no_dark_mode`), and the studio offers **Add dark mode** for it.
@@ -533,7 +535,8 @@ See the [GitHub Release](https://github.com/claroshq/claros/releases/tag/v0.6.0)
 
 Earlier releases (v0.0.1 to v0.5.2) are listed on the [releases page](https://github.com/claroshq/claros/releases) and as tags.
 
-[Unreleased]: https://github.com/claroshq/claros/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/claroshq/claros/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/claroshq/claros/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/claroshq/claros/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/claroshq/claros/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/claroshq/claros/compare/v0.15.0...v0.16.0
