@@ -728,7 +728,11 @@ describe("Workers runtime: history import sends nothing", () => {
 
     // A scan tick (time transitions, transition and segment enrollment) and the queue drain.
     const worker = await mf.getWorker();
-    const tick = new Date(Math.floor(Date.now() / (15 * 60_000)) * 15 * 60_000);
+    // A fixed tick that runs scan and drain and nothing else. Never derive it
+    // from the clock: the 07:00 UTC tick also runs the alerts digest, which
+    // mails the alert recipient an earlier test set up, and this test counts
+    // every Resend call (it failed CI runs that started between 07:00 and 07:15).
+    const tick = new Date("2026-11-25T11:15:00Z");
     const seen = logs.length;
     await worker.scheduled({ cron: "*/5 * * * *", scheduledTime: tick });
     await waitFor("the scan to run", async () => logs.slice(seen).some((l) => l.includes("[scan] step-advancement")));
