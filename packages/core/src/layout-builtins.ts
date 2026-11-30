@@ -10,6 +10,19 @@
  * no background images, max-width only inside an Outlook ghost table.
  */
 
+/**
+ * Dark-design rules for the message body, shared by every built-in
+ * template. The body arrives with inline light-design colors (blue links,
+ * a near-black button, light code and quote surfaces); these make them
+ * readable on a dark surface. Buttons carry the email-button class
+ * (markBodyButtons).
+ */
+const DARK_BODY = `  .email-content a { color: #8ab4f8 !important; }
+  .email-content a.email-button { background-color: #f3f4f6 !important; color: #111827 !important; }
+  .email-content blockquote { border-left-color: #4b5563 !important; color: #b6bcc6 !important; }
+  .email-content pre, .email-content code { background-color: #2a2f3a !important; color: #e5e7eb !important; }
+  .email-content hr { border-top-color: #3a4150 !important; }`;
+
 export const CLASSIC_SOURCE = `<!DOCTYPE html>
 <html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
@@ -45,8 +58,9 @@ body { margin: 0; padding: 0; width: 100% !important; height: 100% !important; }
   .email-container { background-color: #16213e !important; }
   .email-content { color: #e0e0e0 !important; }
   .email-header-text { color: #e0e0e0 !important; }
-  .email-footer { color: #a0a0a0 !important; }
+  .email-footer { color: #a0a0a0 !important; border-top-color: #2a3654 !important; }
   .email-footer a { color: #a0a0a0 !important; }
+${DARK_BODY}
 }
 </style>
 </head>
@@ -126,8 +140,9 @@ body { margin: 0; padding: 0; width: 100% !important; height: 100% !important; }
   .email-container { background-color: #16213e !important; }
   .email-content { color: #e0e0e0 !important; }
   .email-header-text { color: #e0e0e0 !important; }
-  .email-footer { color: #a0a0a0 !important; }
+  .email-footer { color: #a0a0a0 !important; border-top-color: #2a3654 !important; }
   .email-footer a { color: #a0a0a0 !important; }
+${DARK_BODY}
 }
 </style>
 </head>
@@ -218,6 +233,7 @@ export const LETTER_SOURCE = `${headOpen("Georgia, serif")}
   .email-rule { background-color: #333333 !important; }
   .email-footer { color: #9a9a9a !important; }
   .email-footer a { color: #9a9a9a !important; }
+${DARK_BODY}
 }
 </style>
 </head>
@@ -265,6 +281,7 @@ export const BANNER_SOURCE = `${headOpen("Arial, sans-serif")}
   .email-content { color: #e5e7eb !important; }
   .email-footer { color: #9ca3af !important; }
   .email-footer a { color: #9ca3af !important; }
+${DARK_BODY}
 }
 </style>
 </head>
@@ -313,6 +330,7 @@ export const COMPACT_SOURCE = `${headOpen("Arial, sans-serif")}
   .email-rule { background-color: #333333 !important; }
   .email-footer { color: #9a9a9a !important; }
   .email-footer a { color: #9a9a9a !important; }
+${DARK_BODY}
 }
 </style>
 </head>
@@ -374,6 +392,7 @@ export const BROADSHEET_SOURCE = `${headOpen("Arial, sans-serif")}
   .email-content { color: #e5e7eb !important; }
   .email-footer { background-color: #0f172a !important; color: #94a3b8 !important; }
   .email-footer a { color: #94a3b8 !important; }
+${DARK_BODY}
 }
 </style>
 </head>
@@ -419,6 +438,7 @@ export const CANVAS_SOURCE = `${headOpen("Arial, sans-serif")}
   .email-rule { background-color: #2e2e2e !important; }
   .email-footer { color: #9a9a9a !important; }
   .email-footer a { color: #9a9a9a !important; }
+${DARK_BODY}
 }
 </style>
 </head>

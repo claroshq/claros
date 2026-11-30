@@ -54,6 +54,7 @@ export {
   TEXT_MEASURE,
   FONT_STACK,
   applyWideBodyLayout,
+  markBodyButtons,
   type BrandLayout,
   type BrandSettings,
   type EmailShellInput,

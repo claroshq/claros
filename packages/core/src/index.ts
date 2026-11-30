@@ -212,6 +212,7 @@ export {
   buildShellComplianceHtml,
   buildShellComplianceText,
   applyWideBodyLayout,
+  markBodyButtons,
   BRAND_LAYOUTS,
   TEXT_MEASURE,
   FONT_STACK,

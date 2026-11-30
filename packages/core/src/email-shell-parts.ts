@@ -144,23 +144,32 @@ export function preheaderHtml(text: string | null | undefined): string {
 
 
 /**
+ * Every inline-block link in the body (the button convention of drafted
+ * and transactional emails) gets the email-button class, so a template can
+ * restyle buttons apart from text links: light on dark in the dark design,
+ * full width on small screens in wide templates.
+ */
+export function markBodyButtons(bodyHtml: string): string {
+  return bodyHtml.replace(/<a(\s[^>]*)>/g, (tag, attrs: string) => {
+    if (/\sclass=/.test(attrs) || !/\sstyle="[^"]*display:\s*inline-block/.test(attrs)) return tag;
+    return `<a class="email-button"${attrs}>`;
+  });
+}
+
+/**
  * Wide-layout body: every paragraph gets an inline max-width (the measure
- * survives clients that strip <style>), and every inline-block link (the
- * button convention of the transactional emails) gets the email-button
- * class so it can become a full-width block on small screens.
+ * survives clients that strip <style>), and buttons are marked
+ * (markBodyButtons).
  */
 export function applyWideBodyLayout(bodyHtml: string): string {
   const measure = `max-width:${TEXT_MEASURE}px;`;
-  return bodyHtml
-    .replace(/<p(\s[^>]*)?>/g, (_tag, attrs: string | undefined) => {
+  return markBodyButtons(
+    bodyHtml.replace(/<p(\s[^>]*)?>/g, (_tag, attrs: string | undefined) => {
       const a = attrs ?? "";
       if (/\sstyle="/.test(a)) {
         return `<p${a.replace(/\sstyle="([^"]*)"/, (_m, css: string) => ` style="${css}${css === "" || css.endsWith(";") ? "" : ";"}${measure}"`)}>`;
       }
       return `<p${a} style="${measure}">`;
-    })
-    .replace(/<a(\s[^>]*)>/g, (tag, attrs: string) => {
-      if (/\sclass=/.test(attrs) || !/\sstyle="[^"]*display:\s*inline-block/.test(attrs)) return tag;
-      return `<a class="email-button"${attrs}>`;
-    });
+    }),
+  );
 }

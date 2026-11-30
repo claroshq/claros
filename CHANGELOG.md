@@ -6,6 +6,10 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+### Fixed
+
+- Dark design of every built-in template: links in the message body kept their light-design blue (`#2563eb`), which is hard to read on a dark surface, and buttons stayed near-black on a dark card. In dark mode, body links are now light blue, buttons light with dark text, and quotes, code blocks and rules use dark-surface colors. Classic and Wide also lose the light line above the footer in dark mode. The light design is unchanged: only the `@media (prefers-color-scheme: dark)` block of each template changed, plus an `email-button` class on button links in narrow templates (wide templates already had it). Custom templates are not changed; to get the same, open one in the studio, switch to Dark and ask for readable links and buttons.
+
 ### Added
 
 - Templates and the template studio show the light or the dark design of a template. A **Light** / **Dark** switch on the Templates page and in the studio's preview bar picks the design; it starts in the dashboard's theme. Previews used to follow the operating system's color mode, so a dashboard in the light theme on a computer in dark mode showed dark emails. A template without a dark design (no `@media (prefers-color-scheme: dark)` block) is tagged **Light only** on its card, the client checks note it (`no_dark_mode`), and the studio offers **Add dark mode** for it.

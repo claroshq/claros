@@ -28,6 +28,8 @@ A template carries two designs. The inline styles are the light one. The dark on
 
 Every built-in template has both. The **Light** and **Dark** switch on the Templates page and in the studio shows either design, whatever theme your computer or the dashboard is in; it starts in the dashboard's theme. A template without a dark design is tagged **Light only** on its card, and the studio's client checks note it.
 
+The message body arrives with light-design colors (blue links, a dark button). Every built-in template's dark design also restyles what sits inside `.email-content`: links light blue, buttons (links styled with `display:inline-block`, which get the `email-button` class) light with dark text, and quotes, code and rules in dark-surface colors. A custom template gets the same by putting the body in an element with the `email-content` class and adding those rules to its dark block.
+
 The logo swaps to the [dark-mode logo](INSTALLATION.md#dark-mode-logo) in the dark design when the product has one, so the surface behind `{{logo}}` has to go dark there too: `{{accent_soft}}` suits a band in the light design, `{{accent_deep}}` in the dark one.
 
 ## Choosing the template in use
