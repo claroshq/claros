@@ -13,13 +13,14 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import * as schema from "@claros/db/schema-sqlite";
 import { createD1Store, registerStore, storeFor } from "@claros/store";
 import { OPS_KIND, QUEUE } from "@claros/core";
 import {
   checkLateTicks,
   checkSendErrors,
+  errorText,
   recordDeadLetter,
   recordDrainFaults,
   recordJobFailure,
@@ -340,5 +341,29 @@ describe("other sources", () => {
     expect(result.deletedEvents).toBe(1);
     const rows = await db.select().from(schema.opsEvents).where(eq(schema.opsEvents.kind, OPS_KIND.JOB_FAILED));
     expect(rows).toHaveLength(1);
+  });
+});
+
+describe("error causes", () => {
+  it("a failed query is reported with the database's reason first, in the event and the subject", async () => {
+    const err = await db.run(sql`UPDATE no_such_table SET a = ${1}`).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    await recordJobFailure(db, "claros.scan", {}, err, at(0));
+    await tick(1);
+    expect(sent[0]!.subject).toContain("no such table: no_such_table");
+    expect(sent[0]!.subject).not.toMatch(/[\r\n]/);
+    expect(sent[0]!.bodyText).toContain("Failed query");
+  });
+
+  it("errorText lists the root cause first, skips repeats and survives a cycle", () => {
+    expect(errorText(new Error("outer", { cause: new Error("root") }))).toBe("root\nouter");
+    expect(errorText(new Error("same", { cause: new Error("same") }))).toBe("same");
+    expect(errorText(new Error("outer", { cause: "timeout" }))).toBe("timeout\nouter");
+    expect(errorText("plain")).toBe("plain");
+    const loop = new Error("loop");
+    loop.cause = loop;
+    expect(errorText(loop)).toBe("loop");
   });
 });

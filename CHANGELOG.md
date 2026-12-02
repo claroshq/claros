@@ -6,6 +6,10 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+### Fixed
+
+- Alerts for failed jobs say why the job failed. A failed database query was reported only as "Failed query" with its SQL, without the reason the database gave. The reason now comes first in the alert, its email subject and the Health page, and failures with different reasons are separate alerts.
+
 ## [0.19.1] - 2026-11-30
 
 ### Fixed
