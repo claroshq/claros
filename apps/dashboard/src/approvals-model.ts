@@ -41,6 +41,8 @@ export interface FailureInfo {
   stage: FailureStage;
   /** The recorded reason, in the words the worker wrote it. */
   reason: string;
+  /** The technical error behind a reason put in plain words. */
+  detail?: string;
   /** What to do about it. */
   hint: string;
   /** A settings page that fixes the usual cause, when there is one. */
@@ -51,6 +53,9 @@ export interface FailureInfo {
 
 const LLM_SETTINGS = { label: "LLM settings", to: "/settings/llm" };
 const TRANSPORT_SETTINGS = { label: "Transport settings", to: "/settings/transport" };
+
+/** The LLM answered, but not with the JSON the step needs. */
+const WRONG_FORMAT = /LLM returned invalid JSON|LLM output invalid|(Decide output|Draft|Assess output) validation failed/;
 
 /** Advice for a generation failure, read from the LLM error it recorded. */
 function draftingHint(reason: string): Pick<FailureInfo, "hint" | "fix"> {
@@ -86,6 +91,16 @@ export function describeFailure(m: { brain_reasoning: string | null; status_reas
   const reasoning = m.brain_reasoning ?? "";
   if (reasoning.startsWith("generation_failed:")) {
     const reason = reasoning.slice("generation_failed:".length).trim() || "Content generation failed.";
+    if (WRONG_FORMAT.test(reason)) {
+      return {
+        stage: "drafting",
+        reason: "The AI answered in the wrong format, so no email was written.",
+        detail: reason,
+        hint: "This is not a problem with the contact. Retry. If it keeps failing, try another model.",
+        fix: LLM_SETTINGS,
+        retryable: true,
+      };
+    }
     return { stage: "drafting", reason, retryable: true, ...draftingHint(reason) };
   }
   const status = m.status_reason ?? "";

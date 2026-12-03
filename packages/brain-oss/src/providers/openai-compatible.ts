@@ -9,12 +9,11 @@
  *   The compile flow requests response_format: { type: "json_object" }.
  *   - OpenAI, Groq, Gemini (OpenAI-compat): honour this natively.
  *   - Claude (Anthropic): the compatibility layer rejects { type: "json_object" }
- *     with a 400 ("response_format.type: Input should be 'json_schema'"), so
- *     response_format is never sent to an anthropic.com base URL. JSON output
- *     relies on the system prompt instruction; Zod validation catches any
- *     non-conforming response, failing cleanly rather than corrupting anything.
- *   - Any other endpoint that answers 400 about response_format gets the same
- *     request once more without it.
+ *     and accepts only a strict json_schema, so an anthropic.com base URL gets
+ *     the call's JSON schema, or no response_format when the call has none.
+ *   - Any other endpoint that answers 400 about the format gets the same
+ *     request with the JSON schema (when the call has one), then without.
+ *   Every answer is read leniently and checked with Zod (complete-json.ts).
  *   - Ollama: model-dependent. Larger models typically comply; smaller ones
  *     may not. Same Zod safety net applies.
  *
@@ -96,13 +95,25 @@ export class OpenAICompatibleProvider implements LlmProvider {
   async complete(opts: CompletionOptions): Promise<CompletionResult> {
     const url = `${this.baseUrl}/chat/completions`;
 
-    let sendResponseFormat = opts.response_format !== undefined && !rejectsJsonObject(this.baseUrl);
-    const bodyFor = (withFormat: boolean) => ({
+    // The formats to try, strongest first; a 400 about the format moves to the next.
+    const formats: Array<Record<string, unknown> | undefined> = [];
+    if (opts.response_format) {
+      if (!rejectsJsonObject(this.baseUrl)) formats.push(opts.response_format);
+      if (opts.json_schema) {
+        formats.push({
+          type: "json_schema",
+          json_schema: { name: opts.json_schema.name, strict: true, schema: opts.json_schema.schema },
+        });
+      }
+    }
+    formats.push(undefined);
+    let format = 0;
+    const body = () => ({
       model: this.model,
       messages: opts.messages,
       temperature: opts.temperature ?? 0,
       ...(opts.max_tokens !== undefined && { max_tokens: opts.max_tokens }),
-      ...(withFormat && { response_format: opts.response_format }),
+      ...(formats[format] && { response_format: formats[format] }),
     });
 
     let lastError: LlmProviderError | null = null;
@@ -125,7 +136,7 @@ export class OpenAICompatibleProvider implements LlmProvider {
             "Content-Type": "application/json",
             ...(this.apiKey && { Authorization: `Bearer ${this.apiKey}` }),
           },
-          body: JSON.stringify(bodyFor(sendResponseFormat)),
+          body: JSON.stringify(body()),
         });
 
         if (!response.ok) {
@@ -133,9 +144,9 @@ export class OpenAICompatibleProvider implements LlmProvider {
           const responseBody = await response.text().catch(() => "");
           const retryable = statusCode === 429 || statusCode >= 500;
 
-          // An endpoint that refuses JSON mode: ask again without it, once.
-          if (statusCode === 400 && sendResponseFormat && /response_format/.test(responseBody)) {
-            sendResponseFormat = false;
+          // An endpoint that refuses this format: ask again with the next one.
+          if (statusCode === 400 && formats[format] && FORMAT_REJECTED.test(responseBody)) {
+            format++;
             attempt--;
             continue;
           }
@@ -205,6 +216,9 @@ export class OpenAICompatibleProvider implements LlmProvider {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/** A 400 that is about the requested answer format. */
+const FORMAT_REJECTED = /response_format|json_schema|json_object|output_config|output_format|structured output/i;
 
 /** Anthropic's OpenAI-compatible layer accepts only json_schema, not json_object. */
 function rejectsJsonObject(baseUrl: string): boolean {

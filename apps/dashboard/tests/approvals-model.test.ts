@@ -68,6 +68,13 @@ describe("describeFailure", () => {
     expect(f.reason).toBe("link https://x.test is not allowed");
     expect(f.retryable).toBe(false);
   });
+  it("puts an unusable AI answer in plain words and keeps the error as detail", () => {
+    const error = "No draft after 4 attempts. Last error: choose: LLM returned invalid JSON: Looking at 503 things";
+    const f = describeFailure({ brain_reasoning: `generation_failed: ${error}` });
+    expect(f.reason).toBe("The AI answered in the wrong format, so no email was written.");
+    expect(f.detail).toBe(error);
+    expect(f.retryable).toBe(true);
+  });
   it("points a key error at the LLM settings", () => {
     expect(describeFailure({ brain_reasoning: "generation_failed: decide: LLM provider returned 401: invalid x-api-key" }).hint).toMatch(/API key/);
   });

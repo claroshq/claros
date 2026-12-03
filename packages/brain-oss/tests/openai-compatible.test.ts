@@ -24,7 +24,26 @@ describe("OpenAICompatibleProvider response_format", () => {
     expect(sentBody(fn, 0).response_format).toEqual({ type: "json_object" });
   });
 
-  it("never sends response_format to Anthropic", async () => {
+  const withSchema = { ...opts, json_schema: { name: "x", schema: { type: "object" } } };
+  const strict = { type: "json_schema", json_schema: { name: "x", strict: true, schema: { type: "object" } } };
+
+  it("sends a strict JSON schema to Anthropic", async () => {
+    const fn = mockFetch(ok());
+    await new OpenAICompatibleProvider({ apiKey: "k", baseUrl: "https://api.anthropic.com/v1", model: "m" }).complete(withSchema);
+    expect(sentBody(fn, 0).response_format).toEqual(strict);
+    expect(sentBody(fn, 0)).not.toHaveProperty("json_schema");
+  });
+
+  it("falls back from json_object to the schema, then to no format", async () => {
+    const rejected = () => new Response("response_format is not supported", { status: 400 });
+    const fn = mockFetch(rejected(), rejected(), ok());
+    await new OpenAICompatibleProvider({ apiKey: "k", baseUrl: "https://proxy.example/v1", model: "m" }).complete(withSchema);
+    expect(sentBody(fn, 0).response_format).toEqual({ type: "json_object" });
+    expect(sentBody(fn, 1).response_format).toEqual(strict);
+    expect(sentBody(fn, 2)).not.toHaveProperty("response_format");
+  });
+
+  it("sends no response_format to Anthropic without a schema", async () => {
     const fn = mockFetch(ok());
     await new OpenAICompatibleProvider({ apiKey: "k", baseUrl: "https://api.anthropic.com/v1/", model: "m" }).complete(opts);
     expect(fn).toHaveBeenCalledTimes(1);

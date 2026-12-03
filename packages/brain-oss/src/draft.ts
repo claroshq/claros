@@ -9,7 +9,7 @@
  */
 import { draftOutputSchema, type DraftOutput } from "@claros/core";
 import type { LlmProvider } from "./providers/types.js";
-import { LlmProviderError } from "./providers/openai-compatible.js";
+import { completeJson } from "./complete-json.js";
 import { buildDraftMessages, type DraftPromptContext } from "./prompts/draft.js";
 
 // ---------------------------------------------------------------------------
@@ -59,7 +59,8 @@ export type DraftResult = DraftSuccess | DraftFailure;
  * 4. Validate against draftOutputSchema.
  * 5. Return the validated draft or a descriptive error.
  *
- * This function does NOT retry LLM calls - the provider handles retries internally.
+ * Provider errors are retried inside the provider; an answer that is not usable
+ * JSON is asked for once more (completeJson).
  * It does NOT write to the database - the caller (worker) handles persistence.
  * It does NOT render markdown to HTML - the deterministic side does that later.
  */
@@ -70,52 +71,26 @@ export async function draft(
   // Build messages
   const messages = buildDraftMessages(ctx);
 
-  // Call LLM
-  let rawContent: string;
-  let usage: DraftSuccess["usage"];
-  try {
-    const result = await provider.complete({
-      messages,
-      temperature: DRAFT_TEMPERATURE,
-      response_format: { type: "json_object" },
-    });
-    rawContent = result.content;
-    usage = result.usage;
-  } catch (err) {
-    return {
-      ok: false,
-      error: `LLM call failed: ${err instanceof Error ? err.message : String(err)}`,
-      statusCode: err instanceof LlmProviderError ? err.statusCode : undefined,
-      retryAfterMs: err instanceof LlmProviderError ? err.retryAfterMs : undefined,
-    };
-  }
-
-  // Parse JSON
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawContent);
-  } catch {
-    return {
-      ok: false,
-      error: `LLM returned invalid JSON: ${rawContent.slice(0, 200)}`,
-    };
-  }
-
-  // Validate against schema
-  const validation = draftOutputSchema.safeParse(parsed);
-  if (!validation.success) {
-    const issues = validation.error.issues
-      .map((i) => `${i.path.join(".")}: ${i.message}`)
-      .join("; ");
-    return {
-      ok: false,
-      error: `Draft validation failed: ${issues}`,
-    };
-  }
+  const result = await completeJson(provider, {
+    messages,
+    schema: draftOutputSchema,
+    temperature: DRAFT_TEMPERATURE,
+    invalidLabel: "Draft validation failed",
+    jsonSchema: {
+      name: "draft",
+      schema: {
+        type: "object",
+        properties: { subject: { type: "string" }, body_markdown: { type: "string" } },
+        required: ["subject", "body_markdown"],
+        additionalProperties: false,
+      },
+    },
+  });
+  if (!result.ok) return result;
 
   return {
     ok: true,
-    draft: validation.data,
-    usage,
+    draft: result.value,
+    usage: result.usage,
   };
 }
