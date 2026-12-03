@@ -9,6 +9,7 @@
  */
 import { compiledPlanSchema, type CompiledPlan } from "@claros/core";
 import type { LlmProvider } from "./providers/types.js";
+import { completeJson } from "./complete-json.js";
 import { buildCompileMessages, type CompilePromptContext } from "./prompts/compile.js";
 
 // ---------------------------------------------------------------------------
@@ -42,7 +43,8 @@ export type CompileResult = CompileSuccess | CompileFailure;
  * 4. Validate against compiledPlanSchema.
  * 5. Return the validated plan or a descriptive error.
  *
- * This function does NOT retry LLM calls - the provider handles retries internally.
+ * Provider errors are retried inside the provider; an answer that is not usable
+ * JSON is asked for once more (completeJson).
  * It does NOT write to the database - the caller (worker) handles persistence.
  */
 export async function compile(
@@ -52,50 +54,17 @@ export async function compile(
   // Build messages
   const messages = buildCompileMessages(ctx);
 
-  // Call LLM
-  let rawContent: string;
-  let usage: CompileSuccess["usage"];
-  try {
-    const result = await provider.complete({
-      messages,
-      temperature: 0,
-      response_format: { type: "json_object" },
-    });
-    rawContent = result.content;
-    usage = result.usage;
-  } catch (err) {
-    return {
-      ok: false,
-      error: `LLM call failed: ${err instanceof Error ? err.message : String(err)}`,
-    };
-  }
-
-  // Parse JSON
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawContent);
-  } catch {
-    return {
-      ok: false,
-      error: `LLM returned invalid JSON: ${rawContent.slice(0, 200)}`,
-    };
-  }
-
-  // Validate against schema
-  const validation = compiledPlanSchema.safeParse(parsed);
-  if (!validation.success) {
-    const issues = validation.error.issues
-      .map((i) => `${i.path.join(".")}: ${i.message}`)
-      .join("; ");
-    return {
-      ok: false,
-      error: `Compiled plan validation failed: ${issues}`,
-    };
-  }
+  const result = await completeJson(provider, {
+    messages,
+    schema: compiledPlanSchema,
+    temperature: 0,
+    invalidLabel: "Compiled plan validation failed",
+  });
+  if (!result.ok) return { ok: false, error: result.error };
 
   return {
     ok: true,
-    plan: validation.data,
-    usage,
+    plan: result.value,
+    usage: result.usage,
   };
 }

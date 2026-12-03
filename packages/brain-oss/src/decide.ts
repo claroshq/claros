@@ -12,7 +12,7 @@
  */
 import { decideOutputSchema, type DecideOutput } from "@claros/core";
 import type { LlmProvider } from "./providers/types.js";
-import { LlmProviderError } from "./providers/openai-compatible.js";
+import { completeJson } from "./complete-json.js";
 import { buildDecideMessages, type DecidePromptContext } from "./prompts/decide.js";
 
 // ---------------------------------------------------------------------------
@@ -62,7 +62,8 @@ export type DecideResult = DecideSuccess | DecideFailure;
  * 4. Validate against decideOutputSchema.
  * 5. Return the validated decision or a descriptive error.
  *
- * This function does NOT retry LLM calls - the provider handles retries internally.
+ * Provider errors are retried inside the provider; an answer that is not usable
+ * JSON is asked for once more (completeJson).
  * It does NOT write to the database - the caller (worker) handles persistence.
  */
 export async function decide(
@@ -72,52 +73,26 @@ export async function decide(
   // Build messages
   const messages = buildDecideMessages(ctx);
 
-  // Call LLM
-  let rawContent: string;
-  let usage: DecideSuccess["usage"];
-  try {
-    const result = await provider.complete({
-      messages,
-      temperature: DECISION_TEMPERATURE,
-      response_format: { type: "json_object" },
-    });
-    rawContent = result.content;
-    usage = result.usage;
-  } catch (err) {
-    return {
-      ok: false,
-      error: `LLM call failed: ${err instanceof Error ? err.message : String(err)}`,
-      statusCode: err instanceof LlmProviderError ? err.statusCode : undefined,
-      retryAfterMs: err instanceof LlmProviderError ? err.retryAfterMs : undefined,
-    };
-  }
-
-  // Parse JSON
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawContent);
-  } catch {
-    return {
-      ok: false,
-      error: `LLM returned invalid JSON: ${rawContent.slice(0, 200)}`,
-    };
-  }
-
-  // Validate against schema
-  const validation = decideOutputSchema.safeParse(parsed);
-  if (!validation.success) {
-    const issues = validation.error.issues
-      .map((i) => `${i.path.join(".")}: ${i.message}`)
-      .join("; ");
-    return {
-      ok: false,
-      error: `Decide output validation failed: ${issues}`,
-    };
-  }
+  const result = await completeJson(provider, {
+    messages,
+    schema: decideOutputSchema,
+    temperature: DECISION_TEMPERATURE,
+    invalidLabel: "Decide output validation failed",
+    jsonSchema: {
+      name: "decide",
+      schema: {
+        type: "object",
+        properties: { reasoning: { type: "string" }, action: { type: "string", enum: ["contact", "skip", "wait"] } },
+        required: ["reasoning", "action"],
+        additionalProperties: false,
+      },
+    },
+  });
+  if (!result.ok) return result;
 
   return {
     ok: true,
-    decision: validation.data,
-    usage,
+    decision: result.value,
+    usage: result.usage,
   };
 }

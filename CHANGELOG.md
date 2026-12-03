@@ -8,6 +8,11 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ### Fixed
 
+- Drafts no longer fail because the LLM wrote text around its JSON answer ("LLM returned invalid JSON"), which happened with Claude, mostly on `choose` steps. Claude is now given a strict JSON schema for the decide, choose, draft, opening line and value check calls. For every provider, text or a code fence around the JSON is ignored, and an answer that still cannot be used is sent back to the model once with what was wrong.
+- Approvals, Needs attention: an unusable AI answer is explained in plain words, with the technical error under **Technical details**.
+
+### Fixed
+
 - Dark mode: a panel with a light background in the message body turns dark in every template that has a dark design, stored copies included. Before, it stayed white under light text and could not be read.
 - Dark mode: in the built-in templates, a button in a brand color keeps its own colors instead of turning white, and near-black buttons become gray instead of white. Copies of a built-in template saved earlier keep their button rules: replace their `.email-content a` and `.email-content a.email-button` dark rules with those of the built-in template to get the same.
 

@@ -19,12 +19,20 @@ export interface ChatMessage {
 // Completion request/response
 // ---------------------------------------------------------------------------
 
+/** A JSON schema the answer must follow (strict: every object closed, no length or number limits). */
+export interface JsonSchemaFormat {
+  name: string;
+  schema: Record<string, unknown>;
+}
+
 /** Options for a chat completion request. */
 export interface CompletionOptions {
   messages: ChatMessage[];
   temperature?: number;
   max_tokens?: number;
   response_format?: { type: "json_object" };
+  /** With response_format: the schema to send to endpoints that take json_schema instead of json_object. */
+  json_schema?: JsonSchemaFormat;
 }
 
 /** Parsed successful response from the provider. */

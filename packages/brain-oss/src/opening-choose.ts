@@ -12,38 +12,10 @@
  */
 import { z } from "zod";
 import type { LlmProvider, ChatMessage } from "./providers/types.js";
-import { LlmProviderError } from "./providers/openai-compatible.js";
+import { completeJson, type JsonCallResult } from "./complete-json.js";
 import { buildDraftMessages, productSystemSuffix, type DraftPromptContext } from "./prompts/draft.js";
 
-export type JsonCallResult<T> =
-  | { ok: true; value: T; usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number } }
-  | { ok: false; error: string; statusCode?: number | null; retryAfterMs?: number };
-
-async function completeJson<T>(provider: LlmProvider, messages: ChatMessage[], schema: z.ZodType<T>, temperature: number): Promise<JsonCallResult<T>> {
-  let raw: string;
-  let usage;
-  try {
-    const r = await provider.complete({ messages, temperature, response_format: { type: "json_object" } });
-    raw = r.content;
-    usage = r.usage;
-  } catch (err) {
-    return {
-      ok: false,
-      error: `LLM call failed: ${err instanceof Error ? err.message : String(err)}`,
-      statusCode: err instanceof LlmProviderError ? err.statusCode : undefined,
-      retryAfterMs: err instanceof LlmProviderError ? err.retryAfterMs : undefined,
-    };
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return { ok: false, error: `LLM returned invalid JSON: ${raw.slice(0, 200)}` };
-  }
-  const v = schema.safeParse(parsed);
-  if (!v.success) return { ok: false, error: `LLM output invalid: ${v.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}` };
-  return { ok: true, value: v.data, usage };
-}
+export type { JsonCallResult } from "./complete-json.js";
 
 /** The user part of the drafting prompt (contact, lifecycle, behaviour, KB, context data). */
 function contextText(ctx: DraftPromptContext): string {
@@ -72,7 +44,16 @@ export async function draftOpening(
       content: `${contextText(input.ctx)}\n\nTEMPLATE SUBJECT:\n${input.templateSubject}\n\nTEMPLATE BODY:\n${input.templateBody.slice(0, 4000)}`,
     },
   ];
-  const r = await completeJson(provider, messages, z.object({ opening: z.string().min(1) }), 0.7);
+  const r = await completeJson(provider, {
+    messages,
+    schema: z.object({ opening: z.string().min(1) }),
+    temperature: 0.7,
+    invalidLabel: "LLM output invalid",
+    jsonSchema: {
+      name: "opening",
+      schema: { type: "object", properties: { opening: { type: "string" } }, required: ["opening"], additionalProperties: false },
+    },
+  });
   if (!r.ok) return r;
   return { ...r, value: { opening: capText(r.value.opening.trim(), max) } };
 }
@@ -111,6 +92,23 @@ export async function chooseCandidate(
       content: `${contextText({ ...input.ctx, brain_instruction: undefined, action_type: undefined })}\n\nCANDIDATES:\n${list}${input.retryNote ? `\n\nNOTE: ${input.retryNote}` : ""}`,
     },
   ];
-  const r = await completeJson(provider, messages, z.object({ choice: z.string().min(1), reason: z.string().optional() }), 0.2);
+  const r = await completeJson(provider, {
+    messages,
+    schema: z.object({ choice: z.string().min(1), reason: z.string().optional() }),
+    temperature: 0.2,
+    invalidLabel: "LLM output invalid",
+    jsonSchema: {
+      name: "choose",
+      schema: {
+        type: "object",
+        properties: {
+          reason: { type: "string" },
+          choice: { type: "string", enum: [...new Set([...input.candidates.map((c) => c.action_type), ...(input.allowNone ? ["none"] : [])])] },
+        },
+        required: ["reason", "choice"],
+        additionalProperties: false,
+      },
+    },
+  });
   return r.ok ? { ...r, value: { choice: r.value.choice, reason: r.value.reason ?? "" } } : r;
 }

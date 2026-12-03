@@ -92,7 +92,7 @@ import { Skeleton } from "../components/ui/skeleton.js";
 import { cn } from "../lib/utils.js";
 import { RevisePanel } from "../components/revise-panel.js";
 import { PersonCard, type PersonCardHandle } from "../components/person-card.js";
-import { groupFailures, llmBackoffNotice, nextSelection, parseView, sharedFlowId, type ApprovalsView, type FailureGroup } from "../approvals-model.js";
+import { describeFailure, groupFailures, llmBackoffNotice, nextSelection, parseView, sharedFlowId, type ApprovalsView, type FailureGroup } from "../approvals-model.js";
 
 /** How long an approve or reject can be undone before it is sent to the server. */
 const UNDO_MS = 5000;
@@ -1439,6 +1439,7 @@ function FailureGroupCard({ group, flowNames }: { group: FailureGroup<Message>; 
   };
 
   const ids = items.map((m) => m.id);
+  const details = [...new Set(items.map((m) => describeFailure(m).detail).filter((d) => d !== undefined))];
   return (
     <div className="rounded-lg border border-border bg-card shadow-card">
       <div className="space-y-3 border-b border-border px-6 py-4">
@@ -1460,6 +1461,14 @@ function FailureGroupCard({ group, flowNames }: { group: FailureGroup<Message>; 
             </>
           )}
         </p>
+        {details.length > 0 && (
+          <details className="text-small text-muted-foreground">
+            <summary className="cursor-pointer">Technical details</summary>
+            {details.map((d) => (
+              <p key={d} className="mt-2 whitespace-pre-wrap break-words">{d}</p>
+            ))}
+          </details>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           {info.retryable && (
             <Button size="sm" onClick={() => void run(ids, "retry")} disabled={busy != null}>

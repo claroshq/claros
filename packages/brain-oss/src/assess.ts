@@ -27,7 +27,7 @@
  */
 import { assessOutputSchema, type AssessOutput } from "@claros/core";
 import type { LlmProvider } from "./providers/types.js";
-import { LlmProviderError } from "./providers/openai-compatible.js";
+import { completeJson } from "./complete-json.js";
 import { buildAssessMessages, type AssessPromptContext } from "./prompts/assess.js";
 
 // ---------------------------------------------------------------------------
@@ -91,7 +91,8 @@ export type AssessResult = AssessSuccess | AssessFailure;
  * for reap - NOT mark it as value_gated. Only a validated verdict="fail" is a
  * gate rejection.
  *
- * This function does NOT retry LLM calls - the provider handles retries.
+ * Provider errors are retried inside the provider; an answer that is not usable
+ * JSON is asked for once more (completeJson).
  * It does NOT write to the database - the caller handles persistence.
  */
 export async function assess(
@@ -101,50 +102,28 @@ export async function assess(
   // Build messages
   const messages = buildAssessMessages(ctx);
 
-  // Call LLM
-  let rawContent: string;
-  let usage: AssessSuccess["usage"];
-  try {
-    const result = await provider.complete({
-      messages,
-      temperature: ASSESS_TEMPERATURE,
-      response_format: { type: "json_object" },
-    });
-    rawContent = result.content;
-    usage = result.usage;
-  } catch (err) {
-    return {
-      ok: false,
-      error: `LLM call failed: ${err instanceof Error ? err.message : String(err)}`,
-      statusCode: err instanceof LlmProviderError ? err.statusCode : undefined,
-      retryAfterMs: err instanceof LlmProviderError ? err.retryAfterMs : undefined,
-    };
-  }
+  const result = await completeJson(provider, {
+    messages,
+    schema: assessOutputSchema,
+    temperature: ASSESS_TEMPERATURE,
+    invalidLabel: "Assess output validation failed",
+    jsonSchema: {
+      name: "assess",
+      schema: {
+        type: "object",
+        properties: {
+          reasoning: { type: "string" },
+          verdict: { type: "string", enum: ["pass", "fail"] },
+          ...(ctx.threshold && { score: { type: "number" } }),
+        },
+        required: ["reasoning", "verdict", ...(ctx.threshold ? ["score"] : [])],
+        additionalProperties: false,
+      },
+    },
+  });
+  if (!result.ok) return result;
 
-  // Parse JSON
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawContent);
-  } catch {
-    return {
-      ok: false,
-      error: `LLM returned invalid JSON: ${rawContent.slice(0, 200)}`,
-    };
-  }
-
-  // Validate against schema
-  const validation = assessOutputSchema.safeParse(parsed);
-  if (!validation.success) {
-    const issues = validation.error.issues
-      .map((i) => `${i.path.join(".")}: ${i.message}`)
-      .join("; ");
-    return {
-      ok: false,
-      error: `Assess output validation failed: ${issues}`,
-    };
-  }
-
-  let assessment = validation.data;
+  let assessment = result.value;
   // P5b: a score below the product's threshold fails the gate; a missing
   // score with a threshold set leaves the verdict as given.
   if (ctx.threshold && typeof assessment.score === "number" && assessment.score < ctx.threshold && assessment.verdict === "pass") {
@@ -159,5 +138,5 @@ export async function assess(
     `[assess] verdict=${assessment.verdict} reasoning="${assessment.reasoning}"`,
   );
 
-  return { ok: true, assessment, usage };
+  return { ok: true, assessment, usage: result.usage };
 }
