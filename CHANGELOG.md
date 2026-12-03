@@ -9,6 +9,7 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 ### Fixed
 
 - Alerts for failed jobs say why the job failed. A failed database query was reported only as "Failed query" with its SQL, without the reason the database gave. The reason now comes first in the alert, its email subject and the Health page, and failures with different reasons are separate alerts.
+- Postgres: the server creates the current monthly partitions of the events table when it starts, and `scripts/migrate.sh` creates them after migrating. The migrations only create partitions up to December 2026, so from January 2027 a new install would have rejected events until the maintenance job first ran (up to 15 minutes).
 
 ## [0.19.1] - 2026-11-30
 

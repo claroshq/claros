@@ -1,0 +1,76 @@
+# Runs the Postgres-backed tests with the clock moved forward (Node and
+# Postgres alike), so a test or a schema that stops working on some date is
+# found weeks before that date. The Workers tests are not included: workerd
+# keeps the real clock.
+name: future clock
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/future-clock.yml
+      - scripts/future-clock.cjs
+      - scripts/ensure-partitions.mjs
+      - drizzle/migrations/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: future-clock-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: tests at ${{ matrix.at }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Passed to date -d: a month ahead across midnight, and a year ahead.
+        at: ["35 days 23:57", "400 days 07:02"]
+    env:
+      CI: "true"
+      WRANGLER_SEND_METRICS: "false"
+      DATABASE_URL: postgres://claros:claros@localhost:5432/claros
+      SEED_TEST_DATABASE_URL: postgres://claros:claros@localhost:5432/claros_seed_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Postgres with the clock moved forward
+        env:
+          AT: ${{ matrix.at }}
+        run: |
+          printf 'FROM pgvector/pgvector:pg16\nRUN apt-get update -qq && apt-get install -y -qq libfaketime\n' | docker build -q -t pg-clock -
+          days="${AT%% *}"; time="${AT##* }"
+          target="$(date -u -d "$(date -u -d "+${days} days" +%F) ${time}" +%s)"
+          offset="$(( target - $(date -u +%s) ))"
+          docker run -d --name pg-clock --user postgres -p 5432:5432 \
+            -e POSTGRES_USER=claros -e POSTGRES_PASSWORD=claros \
+            -e LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 \
+            -e FAKETIME="+${offset}s" -e FAKETIME_DISABLE_SHM=1 -e FAKETIME_DONT_FAKE_MONOTONIC=1 pg-clock
+          psql_c() { docker exec -e LD_PRELOAD= pg-clock psql -h 127.0.0.1 -U claros -Atc "$1"; }
+          for _ in $(seq 60); do psql_c 'select 1' >/dev/null 2>&1 && break; sleep 1; done
+          psql_c 'select now()'
+          psql_c 'create database claros_seed_test'
+          echo "CLOCK_OFFSET_SECONDS=${offset}" >> "$GITHUB_ENV"
+          echo "NODE_OPTIONS=--no-experimental-require-module --require ${GITHUB_WORKSPACE}/scripts/future-clock.cjs" >> "$GITHUB_ENV"
+      - name: Apply migrations
+        run: |
+          npm run db:migrate -- --yes
+          DATABASE_URL="$SEED_TEST_DATABASE_URL" npm run db:migrate -- --yes
+      - name: Tests
+        run: |
+          status=0
+          for w in packages/core packages/adapters packages/brain-oss packages/store packages/api packages/worker packages/scheduler packages/cli apps/server apps/dashboard; do
+            npm test -w "$w" || { echo "::error::$w failed"; status=1; }
+          done
+          exit "$status"
