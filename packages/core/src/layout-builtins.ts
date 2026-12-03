@@ -9,16 +9,19 @@
  * flexbox or grid (Outlook for Windows renders with Word), no web fonts,
  * no background images, max-width only inside an Outlook ghost table.
  */
+import { DARK_PANEL } from "./email-shell-parts.js";
 
 /**
  * Dark-design rules for the message body, shared by every built-in
  * template. The body arrives with inline light-design colors (blue links,
- * a near-black button, light code and quote surfaces); these make them
- * readable on a dark surface. Buttons carry the email-button class
- * (markBodyButtons).
+ * a near-black button, light panels, code and quote surfaces); these make
+ * them readable on a dark surface. markBodyDark adds the email-button,
+ * email-button-dark and email-panel classes. A button in a brand color
+ * keeps its own colors, so only email-button-dark is restyled.
  */
-const DARK_BODY = `  .email-content a { color: #8ab4f8 !important; }
-  .email-content a.email-button { background-color: #f3f4f6 !important; color: #111827 !important; }
+const DARK_BODY = `  .email-content a:not(.email-button) { color: #8ab4f8 !important; }
+  .email-content a.email-button-dark { background-color: #4b5563 !important; color: #f9fafb !important; }
+${DARK_PANEL}
   .email-content blockquote { border-left-color: #4b5563 !important; color: #b6bcc6 !important; }
   .email-content pre, .email-content code { background-color: #2a2f3a !important; color: #e5e7eb !important; }
   .email-content hr { border-top-color: #3a4150 !important; }`;

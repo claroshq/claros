@@ -6,6 +6,11 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+### Fixed
+
+- Dark mode: a panel with a light background in the message body turns dark in every template that has a dark design, stored copies included. Before, it stayed white under light text and could not be read.
+- Dark mode: in the built-in templates, a button in a brand color keeps its own colors instead of turning white, and near-black buttons become gray instead of white. Copies of a built-in template saved earlier keep their button rules: replace their `.email-content a` and `.email-content a.email-button` dark rules with those of the built-in template to get the same.
+
 ## [0.19.2] - 2026-12-03
 
 ### Changed

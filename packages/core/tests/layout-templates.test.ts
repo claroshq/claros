@@ -317,7 +317,7 @@ describe("dark design", () => {
   it("every built-in template styles body links, buttons, quotes and code in its dark design", () => {
     for (const b of BUILTIN_LAYOUTS) {
       const dark = b.source.match(/@media \(prefers-color-scheme: dark\) \{([\s\S]*?)\n\}/)![1]!;
-      for (const rule of [".email-content a {", ".email-content a.email-button", ".email-content blockquote", ".email-content pre", ".email-content hr"]) {
+      for (const rule of [".email-content a:not(.email-button) {", ".email-content a.email-button-dark", ".email-panel {", ".email-content blockquote", ".email-content pre", ".email-content hr"]) {
         expect(dark, `${b.key}: ${rule}`).toContain(rule);
       }
       expect(b.source, b.key).toMatch(/class="[^"]*email-content/);
@@ -332,7 +332,37 @@ describe("dark design", () => {
       complianceFooterHtml: "<p>u</p>",
     });
     expect(html).toContain('<a href="https://x.test/t" style="color:#2563eb;">text</a>');
-    expect(html).toContain('<a class="email-button" href="https://x.test/b"');
+    expect(html).toContain('<a class="email-button email-button-dark" href="https://x.test/b"');
+  });
+
+  const render = (source: string, bodyHtml: string) =>
+    renderLayout({ source, width: "narrow" }, { bodyHtml, brand: {}, tenantName: "Acme", complianceFooterHtml: "<p>u</p>" });
+
+  it("keeps a brand-colored button, restyles near-black, near-white and outlined ones", () => {
+    const btn = (css: string) => render(builtinLayout("classic")!.source, `<a style="display:inline-block;${css}" href="u">Go</a>`);
+    for (const css of ["background:#D2364A;color:#ffffff", "background-color:#2563eb;color:#fff"]) expect(btn(css)).toContain('<a class="email-button" style');
+    for (const css of ["background:#26282e;color:#fff", "background:#fff;color:#111", "border:1px solid #111;color:#111", "background:#D2364A"]) {
+      expect(btn(css)).toContain('<a class="email-button email-button-dark" style');
+    }
+  });
+
+  it("marks light panels, and only those", () => {
+    const html = render(
+      builtinLayout("classic")!.source,
+      '<div style="background:#f6f6f7;padding:1px">a</div><td class="x" bgcolor="#ffffff">b</td><div style="background:#111827">c</div><p style="color:#ffffff">d</p>',
+    );
+    expect(html).toContain('<div class="email-panel" style="background:#f6f6f7;padding:1px">');
+    expect(html).toContain('<td class="email-panel x" bgcolor="#ffffff">');
+    expect(html).toContain('<div style="background:#111827">');
+    expect(html).toContain('<p style="color:#ffffff">');
+  });
+
+  it("gives stored templates with an older dark design the panel rules", () => {
+    const old = "<html><head><style>@media (prefers-color-scheme: dark) { p { color: #eee } }</style></head><body>{{body}}{{compliance_footer}}</body></html>";
+    const panel = '<div style="background:#f6f6f7">a</div>';
+    expect(render(old, panel)).toContain(".email-panel { background-color");
+    expect(render(old, "<p>a</p>")).not.toContain(".email-panel");
+    expect(render(old.replace("(prefers-color-scheme: dark)", "print"), panel)).not.toContain(".email-panel {");
   });
 
   it("shadeHex mixes with black", () => {
