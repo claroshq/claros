@@ -8,9 +8,7 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: check-${{ github.ref }}
-  cancel-in-progress: true
+# No concurrency group: a cancelled run mails its author like a failed one.
 
 jobs:
   test:
@@ -123,7 +121,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: shellcheck
-        run: shellcheck scripts/*.sh docker/initdb/*.sh
+        run: shellcheck scripts/*.sh docker/initdb/*.sh .githooks/pre-push
       - name: docs check
         run: bash scripts/check-docs.sh
 

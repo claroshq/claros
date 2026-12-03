@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Runs what CI runs before a branch is pushed, so a failure shows up here and
+# not as a red CI run. Enable once per clone: git config core.hooksPath .githooks
+# A commit whose files already passed is not checked again. Deletions and tags
+# are not checked. Skip once: git push --no-verify
+set -euo pipefail
+
+# stdin: <local ref> <local sha> <remote ref> <remote sha>
+head="$(git rev-parse HEAD)"
+check=false
+while read -r _ local_sha remote_ref _; do
+  case "$remote_ref" in refs/heads/*) ;; *) continue ;; esac
+  case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+  if [ "$local_sha" != "$head" ]; then
+    echo "pre-push: $remote_ref is not the checked-out commit; check it out to push it." >&2
+    exit 1
+  fi
+  check=true
+done
+[ "$check" = true ] || exit 0
+
+if [ -n "$(git status --porcelain)" ]; then
+  echo "pre-push: commit or remove local changes first, they would be tested but not pushed." >&2
+  exit 1
+fi
+
+tree="$(git rev-parse 'HEAD^{tree}')"
+passed="$(git rev-parse --path-format=absolute --git-common-dir)/claros-checked-trees"
+if [ -f "$passed" ] && grep -qx "$tree" "$passed"; then exit 0; fi
+
+cd "$(git rev-parse --show-toplevel)"
+# Git sets GIT_DIR and friends for hooks; tests that run git must not see them.
+while read -r name; do unset "$name"; done < <(git rev-parse --local-env-vars)
+log="$(mktemp -t claros-pre-push.XXXXXX)"
+echo "pre-push: running npm run check (a few minutes), log: $log" >&2
+if ! NODE_OPTIONS=--no-experimental-require-module npm run check >"$log" 2>&1; then
+  tail -40 "$log" >&2
+  echo "pre-push: check failed, nothing was pushed. Full log: $log" >&2
+  exit 1
+fi
+echo "$tree" >>"$passed"
