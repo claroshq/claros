@@ -6,6 +6,8 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-12-03
+
 ### Changed
 
 - Fewer alert emails for failures that fix themselves. A failed job alerts only when its last attempt fails (earlier attempts are still recorded on Health and in the digest). A short D1 connection failure while storing events alerts only from the third one for a product in 15 minutes.
@@ -13,7 +15,6 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 ### Fixed
 
 - D1: after a short connection failure ("Network connection lost"), storing an event and claiming webhook deliveries are tried again up to twice. A retried event is never stored twice.
-
 - Alerts for failed jobs say why the job failed. A failed database query was reported only as "Failed query" with its SQL, without the reason the database gave. The reason now comes first in the alert, its email subject and the Health page, and failures with different reasons are separate alerts.
 - Postgres: the server creates the current monthly partitions of the events table when it starts, and `scripts/migrate.sh` creates them after migrating. The migrations only create partitions up to December 2026, so from January 2027 a new install would have rejected events until the maintenance job first ran (up to 15 minutes).
 
@@ -552,7 +553,8 @@ See the [GitHub Release](https://github.com/claroshq/claros/releases/tag/v0.6.0)
 
 Earlier releases (v0.0.1 to v0.5.2) are listed on the [releases page](https://github.com/claroshq/claros/releases) and as tags.
 
-[Unreleased]: https://github.com/claroshq/claros/compare/v0.19.1...HEAD
+[Unreleased]: https://github.com/claroshq/claros/compare/v0.19.2...HEAD
+[0.19.2]: https://github.com/claroshq/claros/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/claroshq/claros/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/claroshq/claros/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/claroshq/claros/compare/v0.17.0...v0.18.0
