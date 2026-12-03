@@ -1,6 +1,6 @@
 {
   "name": "@claroshq/claros",
-  "version": "0.19.3",
+  "version": "0.19.4",
   "description": "Deploy and operate Claros on Cloudflare Workers + D1",
   "keywords": [
     "claros",
