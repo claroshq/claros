@@ -16,6 +16,7 @@
  *
  * Requires local Postgres with migration 0018 applied.
  */
+import { recordIngestFailure } from "../src/ops-events.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomBytes } from "node:crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -381,6 +382,22 @@ describe("POST /v1/batch", () => {
     expect(ops.rows.length).toBeGreaterThanOrEqual(1);
     expect(JSON.stringify(ops.rows[0]!.context)).toContain("b503-2");
     await app.close();
+  });
+
+  it("a short database connection failure alerts from the third one in a window", async () => {
+    if (!dbAvailable) return;
+    const alerts = async () => {
+      const r = await db.execute(sql`SELECT COALESCE(sum(count), 0)::int AS n FROM ops_alerts WHERE tenant_id = ${tenantId} AND kind = 'ingest_failed' AND severity = 'error'`);
+      return Number(r.rows[0]!.n);
+    };
+    const before = await alerts();
+    const at = new Date("2026-11-20T10:00:00Z");
+    const fail = () => recordIngestFailure(db as never, tenantId, "processing", { index: 0 }, at, true);
+    await fail();
+    await fail();
+    expect(await alerts()).toBe(before);
+    await fail();
+    expect(await alerts()).toBe(before + 1);
   });
 
   it("records invalid items as an ops warning", async () => {

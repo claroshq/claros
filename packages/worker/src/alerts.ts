@@ -3,7 +3,7 @@
  *
  * Recording (each writes an ops_event; the fingerprint groups repeats into
  * one ops_alert):
- *   - recordJobFailure       a job threw inside runJob (error)
+ *   - recordJobFailure       a job threw inside runJob (error; alerts on the last attempt only)
  *   - recordDeadLetter       a job failed on every retry (error)
  *   - recordTickRun          heartbeat: instance setting tick.<name> after each periodic run
  *   - checkLateTicks         a periodic job older than 3 intervals (error), in the content tick
@@ -81,8 +81,8 @@ export interface OpsEventSpec {
   context?: Record<string, unknown> | null;
 }
 
-/** Record an event and open or bump its alert. Never throws. */
-export async function recordOpsEvent(db: Db, spec: OpsEventSpec, now: Date = new Date()): Promise<void> {
+/** Record an event and, unless `alert` is false, open or bump its alert. Never throws. */
+export async function recordOpsEvent(db: Db, spec: OpsEventSpec, now: Date = new Date(), alert = true): Promise<void> {
   const tenantId = spec.tenantId ?? null;
   try {
     await storeFor(db).ops.recordEvent(
@@ -95,7 +95,7 @@ export async function recordOpsEvent(db: Db, spec: OpsEventSpec, now: Date = new
         message: spec.message.slice(0, 2000),
         context: spec.context ?? null,
       },
-      { alert: true },
+      { alert },
     );
   } catch (err) {
     log(`could not record ${spec.kind} event`, err);
@@ -124,8 +124,15 @@ export function errorText(err: unknown): string {
   return parts.length > 0 ? parts.join("\n") : String(err);
 }
 
-/** A job threw inside runJob. */
-export async function recordJobFailure(db: Db, job: string, data: unknown, err: unknown, now = new Date()): Promise<void> {
+/** A job threw inside runJob. An attempt that will be retried is recorded without an alert. */
+export async function recordJobFailure(
+  db: Db,
+  job: string,
+  data: unknown,
+  err: unknown,
+  now = new Date(),
+  willRetry = false,
+): Promise<void> {
   await recordOpsEvent(
     db,
     {
@@ -136,6 +143,7 @@ export async function recordJobFailure(db: Db, job: string, data: unknown, err: 
       context: { job, data: (data ?? null) as Record<string, unknown> | null },
     },
     now,
+    !willRetry,
   );
 }
 
@@ -586,6 +594,7 @@ export async function runDigest(db: Db, deps: AlertDeliveryDeps = {}, now = new 
     const dayAgo = new Date(now.getTime() - 24 * 60 * MINUTE);
     await store.deleteSettingsByPrefixBefore({ prefix: COUNTER_PREFIX.LLM, before: dayAgo });
     await store.deleteSettingsByPrefixBefore({ prefix: COUNTER_PREFIX.WEBHOOK, before: dayAgo });
+    await store.deleteSettingsByPrefixBefore({ prefix: COUNTER_PREFIX.INGEST, before: dayAgo });
   } catch (err) {
     log("ops retention failed", err);
   }

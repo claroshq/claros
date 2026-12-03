@@ -11,7 +11,8 @@ Every failure is an event with a severity (`warning`, `error` or `critical`), th
 | Kind | When | Severity |
 |---|---|---|
 | `dead_letter` | A job failed on every retry: the Workers dead letter queue, or a pg-boss job on its last retry. | error |
-| `job_failed` | A job threw an exception (each attempt). | error |
+| `job_failed` | A job threw an exception. Every attempt is recorded; only the last attempt raises an alert, because a retry usually succeeds. | error |
+| `ingest_failed` | A batch item was not stored. An invalid item is a warning. A storage failure is an error; a short D1 connection failure raises an alert only from the third one for a product in 15 minutes. | error or warning |
 | `tick_late` | A periodic job (scan, drain, content, reap, ...) has not completed for three of its intervals. Checked every 5 minutes. Jobs that never ran are not judged. | error |
 | `send_error_rate` | More than 20% of a product's sends on one transport failed over the last 15 minutes, with at least 10 attempts. Failed sends and sends stuck on a transient provider error count. Checked in the drain tick. | error |
 | `send_auth_error` | The provider refused a transport's credentials (Resend or Cloudflare HTTP 401/403, SMTP 530/535). | critical |

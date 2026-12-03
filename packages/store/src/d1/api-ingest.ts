@@ -38,7 +38,7 @@
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { SQLiteAsyncDialect } from "drizzle-orm/sqlite-core";
 import { contacts, events, tenants } from "@claros/db/schema-sqlite";
-import type { LifecycleState } from "@claros/core";
+import { retryTransientDb, type LifecycleState } from "@claros/core";
 import type { D1Db } from "./db.js";
 import type { ApiIngestQueries, IngestTraitPlan } from "../areas/api-ingest.js";
 import {
@@ -306,13 +306,24 @@ async function writeEvent(
     `);
   }
 
-  const [contactRows, eventRows] = await rawBatch(db, [upsertContact, insertEvent, ...rest]);
-  if (eventRows!.length === 0) return { deduplicated: true };
-  return { deduplicated: false, contactId: contactRows![0]!.id as string };
+  // The connection can drop after the batch was applied. Each retry first looks
+  // for our event id: when it is there, this call stored the event, and it is
+  // neither written twice nor mistaken for a duplicate (which would skip flows).
+  let retry = false;
+  return retryTransientDb<IngestResult>(async () => {
+    if (retry) {
+      const [stored] = await rawBatch(db, [sql`SELECT contact_id FROM events WHERE tenant_id = ${tenantId} AND id = ${eventId}`]);
+      if (stored!.length > 0) return { deduplicated: false, contactId: stored![0]!.contact_id as string };
+    }
+    retry = true;
+    const [contactRows, eventRows] = await rawBatch(db, [upsertContact, insertEvent, ...rest]);
+    if (eventRows!.length === 0) return { deduplicated: true };
+    return { deduplicated: false, contactId: contactRows![0]!.id as string };
+  });
 }
 
 async function recordEvent(db: D1Db, input: IngestEventInput): Promise<IngestResult> {
-  const planned = await planEvent(db, input);
+  const planned = await retryTransientDb(() => planEvent(db, input));
   if (planned === null) return { deduplicated: true };
   return writeEvent(db, input, planned.transition, planned.activity);
 }

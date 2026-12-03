@@ -167,6 +167,8 @@ export interface JobDeps {
    * (buildTenantTransportResolver), which reads transport_configs per call.
    */
   resolveTransport?: TransportResolver;
+  /** The runtime runs the job again if this attempt fails, so a failure is recorded without an alert. */
+  willRetry?: boolean;
   /** HTTP client for webhook delivery (tests pass a fake). Default: global fetch. */
   fetch?: FetchFn;
 }
@@ -182,7 +184,7 @@ async function recordFailureOnce(deps: JobDeps, name: string, data: unknown, err
     if (recordedFailures.has(err)) return;
     recordedFailures.add(err);
   }
-  await recordJobFailure(deps.db, name, data, err);
+  await recordJobFailure(deps.db, name, data, err, new Date(), deps.willRetry ?? false);
 }
 
 /**

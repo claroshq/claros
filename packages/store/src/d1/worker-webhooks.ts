@@ -3,6 +3,7 @@
  * The claim is one guarded UPDATE ... WHERE id IN (SELECT ... LIMIT) AND
  * status = 'pending' AND next_attempt_at <= now RETURNING (each row to one caller).
  */
+import { retryTransientDb } from "@claros/core";
 import { sql } from "drizzle-orm";
 import type { D1Db } from "./db.js";
 import type { WorkerWebhooksQueries, WebhookSubject } from "../areas/worker-webhooks.js";
@@ -21,7 +22,8 @@ export function d1WorkerWebhooks(db: D1Db): WorkerWebhooksQueries {
   return {
     async claimDueDeliveries({ now, limit, leaseMs }) {
       const ms = now.getTime();
-      const rows = await db.all<{ id: string; tenant_id: string; endpoint_id: string; event: string; payload: string; attempts: number; created_at: number }>(sql`
+      // Safe to repeat: rows claimed by a lost first try keep their lease and come back when it ends.
+      const rows = await retryTransientDb(() => db.all<{ id: string; tenant_id: string; endpoint_id: string; event: string; payload: string; attempts: number; created_at: number }>(sql`
         UPDATE webhook_outbox
         SET attempts = attempts + 1, next_attempt_at = ${ms + leaseMs}
         WHERE id IN (
@@ -32,7 +34,7 @@ export function d1WorkerWebhooks(db: D1Db): WorkerWebhooksQueries {
         )
           AND status = 'pending' AND next_attempt_at <= ${ms}
         RETURNING id, tenant_id, endpoint_id, event, payload, attempts, created_at
-      `);
+      `));
       if (rows.length === 0) return [];
       const endpointIds = [...new Set(rows.map((r) => r.endpoint_id))];
       const tenantIds = [...new Set(rows.map((r) => r.tenant_id))];

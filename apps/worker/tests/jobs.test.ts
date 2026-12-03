@@ -78,10 +78,16 @@ describe("consumeJobs", () => {
     const a = message({ name: "claros.scan", data: {} });
     const b = message({ name: "claros.drain-message", data: { message_id: "m" } });
     await consumeJobs(batch("claros-jobs", [a, b]), deps);
-    expect(runJob).toHaveBeenNthCalledWith(1, "claros.scan", {}, deps);
-    expect(runJob).toHaveBeenNthCalledWith(2, "claros.drain-message", { message_id: "m" }, deps);
+    expect(runJob).toHaveBeenNthCalledWith(1, "claros.scan", {}, { ...deps, willRetry: true });
+    expect(runJob).toHaveBeenNthCalledWith(2, "claros.drain-message", { message_id: "m" }, { ...deps, willRetry: true });
     expect(a.ack).toHaveBeenCalled();
     expect(b.ack).toHaveBeenCalled();
+  });
+
+  it("the attempt after the last retry will not be retried", async () => {
+    runJob.mockResolvedValue(undefined);
+    await consumeJobs(batch("claros-jobs", [message({ name: "claros.scan", data: {} }, 3), message({ name: "claros.scan", data: {} }, 4)]), deps);
+    expect(runJob.mock.calls.map((c) => c[2].willRetry)).toEqual([true, false]);
   });
 
   it("retries a failed message with backoff and keeps going", async () => {
