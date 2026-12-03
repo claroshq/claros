@@ -62,12 +62,26 @@ jobs:
           psql_c 'select now()'
           psql_c 'create database claros_seed_test'
           echo "CLOCK_OFFSET_SECONDS=${offset}" >> "$GITHUB_ENV"
-          echo "NODE_OPTIONS=--no-experimental-require-module --require ${GITHUB_WORKSPACE}/scripts/future-clock.cjs" >> "$GITHUB_ENV"
       - name: Apply migrations
+        env:
+          # Not through GITHUB_ENV: GitHub refuses NODE_OPTIONS there.
+          NODE_OPTIONS: --no-experimental-require-module --require ${{ github.workspace }}/scripts/future-clock.cjs
         run: |
           npm run db:migrate -- --yes
           DATABASE_URL="$SEED_TEST_DATABASE_URL" npm run db:migrate -- --yes
+      - name: Check that Node and Postgres agree on the date
+        env:
+          # Not through GITHUB_ENV: GitHub refuses NODE_OPTIONS there.
+          NODE_OPTIONS: --no-experimental-require-module --require ${{ github.workspace }}/scripts/future-clock.cjs
+        run: |
+          node_now="$(node -e 'console.log(Math.round(Date.now() / 1000))')"
+          pg_now="$(docker exec -e LD_PRELOAD= pg-clock psql -h 127.0.0.1 -U claros -Atc 'select extract(epoch from now())::bigint')"
+          echo "node ${node_now} postgres ${pg_now}"
+          test "$(( node_now > pg_now ? node_now - pg_now : pg_now - node_now ))" -lt 30
       - name: Tests
+        env:
+          # Not through GITHUB_ENV: GitHub refuses NODE_OPTIONS there.
+          NODE_OPTIONS: --no-experimental-require-module --require ${{ github.workspace }}/scripts/future-clock.cjs
         run: |
           status=0
           for w in packages/core packages/adapters packages/brain-oss packages/store packages/api packages/worker packages/scheduler packages/cli apps/server apps/dashboard; do
