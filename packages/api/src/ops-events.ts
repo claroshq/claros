@@ -62,7 +62,9 @@ export async function recordWebhookFailure(
  * errors[], not retried) or a storage failure (the batch answered 503 and
  * should be sent again). Every one is an ops event, so a dropped event is
  * visible on Health and alerts by mail; the alert groups by product and
- * reason. Never throws.
+ * reason. A short database connection failure (`transient`) alerts only from
+ * the third one in a 15-minute window: the sender's retry normally stores the
+ * item. Never throws.
  */
 export async function recordIngestFailure(
   db: Db,
@@ -70,13 +72,26 @@ export async function recordIngestFailure(
   reason: "invalid" | "processing",
   context: Record<string, unknown>,
   now: Date = new Date(),
+  transient = false,
 ): Promise<void> {
   try {
+    const store = storeFor(db).ops;
+    let alert = true;
+    if (transient) {
+      const total = await store.bumpCounter({
+        key: `${COUNTER_PREFIX.INGEST}${tenantId}`,
+        windowStart: windowStartMs(now, ALERT_RULES.ingestWindowMinutes),
+        count: 1,
+        errors: 1,
+        now,
+      });
+      alert = total.errors >= ALERT_RULES.ingestTransientThreshold;
+    }
     const message =
       reason === "processing"
         ? "Events could not be stored: a batch item failed and the batch was answered with 503 so the sender retries it. If this repeats, the sender may be dropping events."
         : "Events were rejected as invalid and not stored. The sender should fix them; resending the same item will not help.";
-    await storeFor(db).ops.recordEvent(
+    await store.recordEvent(
       {
         at: now,
         tenantId,
@@ -86,7 +101,7 @@ export async function recordIngestFailure(
         message,
         context,
       },
-      { alert: true },
+      { alert },
     );
   } catch (err) {
     console.error("[alerts] could not record an ingestion failure:", err instanceof Error ? err.message : err);

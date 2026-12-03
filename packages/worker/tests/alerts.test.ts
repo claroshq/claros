@@ -367,3 +367,15 @@ describe("error causes", () => {
     expect(errorText(loop)).toBe("loop");
   });
 });
+
+describe("retried jobs", () => {
+  it("an attempt that will be retried is recorded but not mailed; the last attempt is mailed", async () => {
+    await recordJobFailure(db, "claros.scan", {}, new Error("down"), at(0), true);
+    await tick(1);
+    expect(sent).toHaveLength(0);
+    expect(await db.select().from(schema.opsEvents).where(eq(schema.opsEvents.kind, OPS_KIND.JOB_FAILED))).toHaveLength(1);
+    await recordJobFailure(db, "claros.scan", {}, new Error("down"), at(2));
+    await tick(3);
+    expect(sent).toHaveLength(1);
+  });
+});

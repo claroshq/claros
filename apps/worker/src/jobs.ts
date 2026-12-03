@@ -31,6 +31,8 @@ const MAX_DELAY_SECONDS = 43_200;
 /** Longest retry backoff. */
 const MAX_BACKOFF_SECONDS = 900;
 const DEFAULT_RETRY_DELAY_SECONDS = 10;
+/** max_retries of the JOBS consumer (packages/cli/src/template.ts, wrangler.jsonc). */
+const MAX_RETRIES = 3;
 
 /** Exponential backoff: base, 2x base, 4x base, ... capped at 15 minutes. */
 export function retryDelaySeconds(attempts: number, base = DEFAULT_RETRY_DELAY_SECONDS): number {
@@ -43,7 +45,7 @@ export async function consumeJobs(batch: MessageBatch<JobMessage>, deps: JobDeps
   for (const message of batch.messages) {
     const { name, data, retryDelay } = message.body;
     try {
-      await runJob(name, data ?? {}, deps);
+      await runJob(name, data ?? {}, { ...deps, willRetry: message.attempts <= MAX_RETRIES });
       message.ack();
     } catch (err) {
       const delaySeconds = retryDelaySeconds(message.attempts, retryDelay);

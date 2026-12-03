@@ -125,10 +125,11 @@ async function runWithDeadLetter(
   data: Record<string, unknown>,
   deps: JobDeps,
 ): Promise<void> {
+  const retriesKnown = job !== undefined && typeof job.retryLimit === "number";
   try {
-    await runJob(queue, data, deps);
+    await runJob(queue, data, { ...deps, willRetry: retriesKnown && job.retryCount < job.retryLimit });
   } catch (err) {
-    if (job && typeof job.retryLimit === "number" && job.retryCount >= job.retryLimit) {
+    if (retriesKnown && job.retryCount >= job.retryLimit) {
       await recordDeadLetter(db, queue, data, job.retryCount + 1, err);
     }
     throw err;

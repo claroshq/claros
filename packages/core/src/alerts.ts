@@ -15,7 +15,7 @@ export type OpsSeverity = (typeof OPS_SEVERITIES)[number];
 export const OPS_KIND = {
   /** A job failed on every retry (Workers dead letter queue, pg-boss retries exhausted). */
   DEAD_LETTER: "dead_letter",
-  /** A job threw inside runJob (each attempt). */
+  /** A job threw inside runJob (each attempt is recorded; only the last one alerts). */
   JOB_FAILED: "job_failed",
   /** A periodic job has not completed for TICK_LATE_FACTOR intervals. */
   TICK_LATE: "tick_late",
@@ -41,6 +41,9 @@ export const ALERT_RULES = {
   sendMinAttempts: 10,
   webhookWindowMinutes: 15,
   webhookFailureThreshold: 10,
+  /** Short database connection failures during ingestion alert from this many in one window. */
+  ingestWindowMinutes: 15,
+  ingestTransientThreshold: 3,
   llmWindowMinutes: 15,
   llmErrorRate: 0.2,
   /** Below this many calls in a window the LLM rate is not judged. */
@@ -69,7 +72,7 @@ export const ALERT_SETTING = {
 } as const;
 
 /** Instance setting key prefixes of the windowed failure counters (one per product). */
-export const COUNTER_PREFIX = { LLM: "llm.window.", WEBHOOK: "webhook.window." } as const;
+export const COUNTER_PREFIX = { LLM: "llm.window.", WEBHOOK: "webhook.window.", INGEST: "ingest.window." } as const;
 
 /** Whether alerts of this severity are mailed on their own (warnings go to Health and the digest). */
 export function severityMails(severity: string): boolean {

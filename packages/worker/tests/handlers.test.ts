@@ -288,8 +288,18 @@ describe("runJob alerts", () => {
     await expect(runJob(QUEUE.COMPILE, { flow_id: "f", tenant_id: "t" }, deps)).rejects.toThrow("boom");
     spy.mockRestore();
     expect(alerts.recordJobFailure).toHaveBeenCalledTimes(1);
-    expect(alerts.recordJobFailure).toHaveBeenCalledWith(db, QUEUE.COMPILE, { flow_id: "f", tenant_id: "t" }, boom);
+    expect(alerts.recordJobFailure).toHaveBeenCalledWith(db, QUEUE.COMPILE, { flow_id: "f", tenant_id: "t" }, boom, expect.any(Date), false);
     expect(alerts.recordTickRun).not.toHaveBeenCalled();
+  });
+
+  it("a failure that will be retried is recorded as such", async () => {
+    const { handleCompileJob } = await import("../src/compile.js");
+    const boom = new Error("boom");
+    vi.mocked(handleCompileJob).mockRejectedValueOnce(boom);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(runJob(QUEUE.COMPILE, { flow_id: "f" }, { ...deps, willRetry: true })).rejects.toThrow("boom");
+    spy.mockRestore();
+    expect(alerts.recordJobFailure).toHaveBeenCalledWith(db, QUEUE.COMPILE, { flow_id: "f" }, boom, expect.any(Date), true);
   });
 
   it("periodic jobs record their heartbeat; other jobs do not", async () => {

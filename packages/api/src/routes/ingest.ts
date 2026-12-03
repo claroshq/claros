@@ -60,7 +60,7 @@ import type { AppContext } from "../http/env.js";
 import { z } from "zod";
 import { recordIngestFailure } from "../ops-events.js";
 import { storeFor } from "@claros/store";
-import { QUEUE, INGEST_TIMESTAMP_CLAMP_HOURS, boundedEventProperties } from "@claros/core";
+import { isTransientDbError, QUEUE, INGEST_TIMESTAMP_CLAMP_HOURS, boundedEventProperties } from "@claros/core";
 import type { Db } from "../plugins/db.js";
 
 // --- Constants ---
@@ -521,7 +521,7 @@ export default function ingestRoutes() {
         // A stored-side failure: stop here and ask for the batch again.
         const message = err instanceof Error ? err.message : "processing failed";
         errors.push({ index, message });
-        await recordIngestFailure(db, tenantId, "processing", { index, message: clean(message), ...itemRef(rawItem) });
+        await recordIngestFailure(db, tenantId, "processing", { index, message: clean(message), ...itemRef(rawItem) }, new Date(), isTransientDbError(err));
         return c.json({ success: false, received, errors, error: "An item could not be stored. Send the batch again." }, 503);
       }
     }
