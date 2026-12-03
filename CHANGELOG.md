@@ -6,6 +6,8 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+## [0.19.3] - 2026-12-03
+
 ### Fixed
 
 - Dark mode: a panel with a light background in the message body turns dark in every template that has a dark design, stored copies included. Before, it stayed white under light text and could not be read.
@@ -558,7 +560,8 @@ See the [GitHub Release](https://github.com/claroshq/claros/releases/tag/v0.6.0)
 
 Earlier releases (v0.0.1 to v0.5.2) are listed on the [releases page](https://github.com/claroshq/claros/releases) and as tags.
 
-[Unreleased]: https://github.com/claroshq/claros/compare/v0.19.2...HEAD
+[Unreleased]: https://github.com/claroshq/claros/compare/v0.19.3...HEAD
+[0.19.3]: https://github.com/claroshq/claros/compare/v0.19.2...v0.19.3
 [0.19.2]: https://github.com/claroshq/claros/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/claroshq/claros/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/claroshq/claros/compare/v0.18.0...v0.19.0
