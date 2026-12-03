@@ -102,7 +102,7 @@ describe("applyWideBodyLayout", () => {
 
   it("marks inline-block links as buttons, and only those", () => {
     expect(applyWideBodyLayout('<a href="u" style="display:inline-block;padding:12px;">Go</a>')).toBe(
-      '<a class="email-button" href="u" style="display:inline-block;padding:12px;">Go</a>',
+      '<a class="email-button email-button-dark" href="u" style="display:inline-block;padding:12px;">Go</a>',
     );
     const link = '<a href="u" style="color:#2563eb;">x</a>';
     expect(applyWideBodyLayout(link)).toBe(link);

@@ -144,26 +144,88 @@ export function preheaderHtml(text: string | null | undefined): string {
 
 
 /**
+ * Dark-design rules for light panels in the body (markBodyDark). Text in a
+ * panel follows the panel: an inline dark color would be unreadable on it.
+ */
+export const DARK_PANEL = `  .email-panel { background-color: #2a2f3a !important; color: #e5e7eb !important; border-color: #3a4150 !important; }
+  .email-panel p, .email-panel li, .email-panel td, .email-panel th, .email-panel div, .email-panel span, .email-panel strong, .email-panel em, .email-panel h1, .email-panel h2, .email-panel h3 { color: inherit !important; }`;
+
+/** Relative luminance (0 black, 1 white) of a #rgb or #rrggbb color, "white" or "black"; null for anything else. */
+function luminance(color: string | undefined): number | null {
+  const c = (color ?? "").toLowerCase().replace(/\s*!important$/, "").trim();
+  let h = c === "white" ? "ffffff" : c === "black" ? "000000" : (/^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(c)?.[1] ?? "");
+  if (!h) return null;
+  if (h.length === 3) h = h.split("").map((x) => x + x).join("");
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const v = parseInt(h.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+/** Value of one inline style property (the last declaration wins). */
+function styleValue(style: string, property: RegExp): string | undefined {
+  let value: string | undefined;
+  for (const d of style.split(";")) {
+    const i = d.indexOf(":");
+    if (i > 0 && property.test(d.slice(0, i).trim())) value = d.slice(i + 1).trim();
+  }
+  return value;
+}
+
+/** Backgrounds lighter than this are light surfaces; buttons darker than DARK_SURFACE vanish on a dark page. */
+const LIGHT_SURFACE = 0.7;
+const DARK_SURFACE = 0.05;
+
+/**
+ * A button that carries its own readable colors in both designs: a
+ * mid-tone background (a brand color) and an explicit text color.
+ */
+function keepsColorsInDark(style: string): boolean {
+  const bg = luminance(styleValue(style, /^background(-color)?$/i));
+  return bg !== null && bg >= DARK_SURFACE && bg <= LIGHT_SURFACE && styleValue(style, /^color$/i) !== undefined;
+}
+
+/**
  * Every inline-block link in the body (the button convention of drafted
  * and transactional emails) gets the email-button class, so a template can
- * restyle buttons apart from text links: light on dark in the dark design,
- * full width on small screens in wide templates.
+ * restyle buttons apart from text links. Buttons whose colors do not work
+ * on a dark page (near-black, near-white, outlined) also get
+ * email-button-dark.
  */
 export function markBodyButtons(bodyHtml: string): string {
   return bodyHtml.replace(/<a(\s[^>]*)>/g, (tag, attrs: string) => {
-    if (/\sclass=/.test(attrs) || !/\sstyle="[^"]*display:\s*inline-block/.test(attrs)) return tag;
-    return `<a class="email-button"${attrs}>`;
+    const style = /\sstyle="([^"]*)"/.exec(attrs)?.[1] ?? "";
+    if (/\sclass=/.test(attrs) || !/display:\s*inline-block/.test(style)) return tag;
+    return `<a class="email-button${keepsColorsInDark(style) ? "" : " email-button-dark"}"${attrs}>`;
   });
+}
+
+/** Body elements with a light inline background get the email-panel class, for the dark design. */
+export function markBodyPanels(bodyHtml: string): string {
+  return bodyHtml.replace(/<(div|table|tr|td|th|p|section|span)(\s[^>]*)>/gi, (tag, name: string, attrs: string) => {
+    const style = /\sstyle="([^"]*)"/i.exec(attrs)?.[1] ?? "";
+    const bg = styleValue(style, /^background(-color)?$/i) ?? /\sbgcolor="([^"]*)"/i.exec(attrs)?.[1];
+    const l = luminance(bg);
+    if (l === null || l <= LIGHT_SURFACE) return tag;
+    if (/\sclass="/i.test(attrs)) return `<${name}${attrs.replace(/\sclass="/i, (m) => `${m}email-panel `)}>`;
+    return `<${name} class="email-panel"${attrs}>`;
+  });
+}
+
+/** Marks everything in the body the dark design restyles. */
+export function markBodyDark(bodyHtml: string): string {
+  return markBodyPanels(markBodyButtons(bodyHtml));
 }
 
 /**
  * Wide-layout body: every paragraph gets an inline max-width (the measure
- * survives clients that strip <style>), and buttons are marked
- * (markBodyButtons).
+ * survives clients that strip <style>), and buttons and light panels are
+ * marked (markBodyDark).
  */
 export function applyWideBodyLayout(bodyHtml: string): string {
   const measure = `max-width:${TEXT_MEASURE}px;`;
-  return markBodyButtons(
+  return markBodyDark(
     bodyHtml.replace(/<p(\s[^>]*)?>/g, (_tag, attrs: string | undefined) => {
       const a = attrs ?? "";
       if (/\sstyle="/.test(a)) {

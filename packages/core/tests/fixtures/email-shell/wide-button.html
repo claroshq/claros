@@ -40,8 +40,10 @@ body { margin: 0; padding: 0; width: 100% !important; height: 100% !important; }
   .email-header-text { color: #e0e0e0 !important; }
   .email-footer { color: #a0a0a0 !important; border-top-color: #2a3654 !important; }
   .email-footer a { color: #a0a0a0 !important; }
-  .email-content a { color: #8ab4f8 !important; }
-  .email-content a.email-button { background-color: #f3f4f6 !important; color: #111827 !important; }
+  .email-content a:not(.email-button) { color: #8ab4f8 !important; }
+  .email-content a.email-button-dark { background-color: #4b5563 !important; color: #f9fafb !important; }
+  .email-panel { background-color: #2a2f3a !important; color: #e5e7eb !important; border-color: #3a4150 !important; }
+  .email-panel p, .email-panel li, .email-panel td, .email-panel th, .email-panel div, .email-panel span, .email-panel strong, .email-panel em, .email-panel h1, .email-panel h2, .email-panel h3 { color: inherit !important; }
   .email-content blockquote { border-left-color: #4b5563 !important; color: #b6bcc6 !important; }
   .email-content pre, .email-content code { background-color: #2a2f3a !important; color: #e5e7eb !important; }
   .email-content hr { border-top-color: #3a4150 !important; }
@@ -67,7 +69,7 @@ body { margin: 0; padding: 0; width: 100% !important; height: 100% !important; }
 <tr>
 <td class="email-container email-content pad" align="left" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;background-color:#ffffff;padding:24px 40px 40px 40px;font-size:15px;line-height:1.65;color:#1a1a1a;text-align:left;">
 <p style="margin:0 0 16px 0;max-width:680px;">Click below:</p>
-<p style="margin:0 0 24px 0;max-width:680px;"><a class="email-button" href="https://x.example/go" style="display:inline-block;padding:12px 24px;background:#26282e;color:#f7f7f9;text-decoration:none;border-radius:6px;font-size:14px;font-weight:500;">Go</a></p>
+<p style="margin:0 0 24px 0;max-width:680px;"><a class="email-button email-button-dark" href="https://x.example/go" style="display:inline-block;padding:12px 24px;background:#26282e;color:#f7f7f9;text-decoration:none;border-radius:6px;font-size:14px;font-weight:500;">Go</a></p>
 </td>
 </tr>
 <!-- Footer -->
