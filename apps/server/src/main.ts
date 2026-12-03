@@ -13,7 +13,7 @@ import pg from "pg";
 import { buildApp } from "@claros/api/node";
 import { CLAIM_TOKEN_TTL_MS, hashClaimToken } from "@claros/api";
 import { storeFor } from "@claros/store";
-import { createBoss, startWorker } from "@claros/worker";
+import { createBoss, processPartitionMaintenance, startWorker } from "@claros/worker";
 import { startScheduler } from "@claros/scheduler";
 
 const VALID_ROLES = ["all", "api", "worker", "scheduler"] as const;
@@ -176,6 +176,18 @@ async function start(): Promise<void> {
       console.error("[migrate] failed to apply migrations:", err);
       process.exit(1);
     }
+  }
+
+  // Create the current events partitions now: migrations create fixed months
+  // only, and the maintenance job first runs up to 15 minutes after boot. Until
+  // then a new install, or one that was off for months, would reject events.
+  try {
+    const { partitionsCreated } = await processPartitionMaintenance(db, new Date());
+    if (partitionsCreated.length > 0) {
+      console.log(`[partition-maintenance] boot: created ${partitionsCreated.join(", ")}`);
+    }
+  } catch (err) {
+    console.warn("[partition-maintenance] boot check failed, the scheduled job will retry:", err);
   }
 
   // Warn (not fail) if ENCRYPTION_KEY is absent. The server can start and

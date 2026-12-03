@@ -223,5 +223,8 @@ export DATABASE_URL="$TARGET_URL"
 "$REPO_ROOT/node_modules/.bin/drizzle-kit" migrate \
   --config "$REPO_ROOT/drizzle/drizzle.config.ts"
 
+# Migrations create events partitions for fixed months only.
+node "$REPO_ROOT/scripts/ensure-partitions.mjs"
+
 echo ""
 echo "Migration complete."

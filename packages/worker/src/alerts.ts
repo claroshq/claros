@@ -66,7 +66,7 @@ const MINUTE = 60_000;
 export { ALERT_SETTING, COUNTER_PREFIX };
 
 function log(what: string, err: unknown): void {
-  console.error(`[alerts] ${what}:`, err instanceof Error ? err.message : err);
+  console.error(`[alerts] ${what}:`, errorText(err));
 }
 
 // ---------------------------------------------------------------------------
@@ -107,8 +107,21 @@ function tenantOf(data: unknown): string | null {
   return typeof t === "string" && t.length > 0 ? t : null;
 }
 
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
+/**
+ * The text of an error and of its causes, root cause first. A database error
+ * arrives wrapped ("Failed query: <sql>", the driver's reason in `cause`);
+ * the reason leads so that it is in the mail subject and in the fingerprint,
+ * and is never cut off behind a long query.
+ */
+export function errorText(err: unknown): string {
+  const parts: string[] = [];
+  let e: unknown = err;
+  for (let depth = 0; depth < 5 && e !== undefined && e !== null; depth++) {
+    const text = e instanceof Error ? e.message || e.name : String(e);
+    if (!parts.includes(text)) parts.unshift(text);
+    e = e instanceof Error ? e.cause : undefined;
+  }
+  return parts.length > 0 ? parts.join("\n") : String(err);
 }
 
 /** A job threw inside runJob. */

@@ -14,7 +14,7 @@
  * choose flow for the same contact, trial_ending through the cloudflare
  * (transactional) transport, and dunning.
  */
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { randomUUID } from "node:crypto";
@@ -171,7 +171,13 @@ for (const factory of engineBackends()) {
       // --- Enroll.
       await phaseSegmentEnrollment(b.db, NOW, [t]);
       await phaseDateEnrollment(b.db, NOW, [t]);
-      await handleTriggerCheck({ tenant_id: t, contact_id: pastDue, event_name: "payment_failed", event_properties: { amount: 49 } }, b.db);
+      // The trigger check reads the clock: hold it at NOW, or the enrollment is later than the ticks below.
+      vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+      try {
+        await handleTriggerCheck({ tenant_id: t, contact_id: pastDue, event_name: "payment_failed", event_properties: { amount: 49 } }, b.db);
+      } finally {
+        vi.useRealTimers();
+      }
       const active = await b.db.select().from(b.schema.flowMemberships).where(and(eq(b.schema.flowMemberships.tenantId, t), eq(b.schema.flowMemberships.status, "active")));
       const by = (contactId: string) => active.filter((m: any) => m.contactId === contactId).map((m: any) => m.flowId).sort();
       // The scheduled nudge runs alongside the nurture flow for the same contact.

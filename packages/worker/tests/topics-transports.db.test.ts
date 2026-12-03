@@ -321,7 +321,14 @@ describe("routing and List-Unsubscribe per topic kind", () => {
     vi.stubEnv("UNSUBSCRIBE_SIGNING_KEY", SIGNING_KEY);
     const tx = await message(transactionalTopic);
     const resolver = buildTenantTransportResolver(db as never);
-    const out = await handleDrainMessage({ tenant_id: tenantId, message_id: tx } as never, db as never, resolver);
+    // It also reads the clock: pin it, the send window is closed from 23:59 to 00:00.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(Date.now()).setUTCHours(12, 0, 0, 0) });
+    let out;
+    try {
+      out = await handleDrainMessage({ tenant_id: tenantId, message_id: tx } as never, db as never, resolver);
+    } finally {
+      vi.useRealTimers();
+    }
     expect(out).toEqual({ claimed: true, outcome: "sent" });
     expect(cloudflareCalls()).toHaveLength(1);
     expect(await row(tx)).toMatchObject({ status: "sent", transportId: cloudflareId });
