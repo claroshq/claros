@@ -12,7 +12,7 @@ cd "$REPO_ROOT"
 
 echo "==> shellcheck"
 if command -v shellcheck >/dev/null 2>&1; then
-  shellcheck scripts/*.sh docker/initdb/*.sh
+  shellcheck scripts/*.sh docker/initdb/*.sh .githooks/pre-push
 else
   echo "shellcheck not installed; skipping locally (CI runs it). Install: brew install shellcheck" >&2
 fi

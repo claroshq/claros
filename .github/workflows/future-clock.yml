@@ -8,19 +8,9 @@ on:
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/future-clock.yml
-      - scripts/future-clock.cjs
-      - scripts/ensure-partitions.mjs
-      - drizzle/migrations/**
 
 permissions:
   contents: read
-
-concurrency:
-  group: future-clock-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   test:

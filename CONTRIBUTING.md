@@ -18,7 +18,7 @@ Pull requests are welcome. Every pull request runs the `check` workflow. Be awar
 
 A pull request is ready for review when:
 
-- `npm run check` passes locally (see below);
+- `npm run check` passes locally (see below; `git config core.hooksPath .githooks` runs it before every push);
 - behaviour changes have tests, and no existing assertion was weakened;
 - user-facing changes update the docs in `docs/` and add an entry under `## [Unreleased]` in [CHANGELOG.md](./CHANGELOG.md);
 - the HTTP API stays backward compatible (see "Compatibility" below).
