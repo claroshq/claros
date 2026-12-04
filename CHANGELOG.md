@@ -6,6 +6,8 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+## [0.19.5] - 2026-12-04
+
 ### Fixed
 
 - Revise a draft (an instruction with **Regenerate** in Approvals, `POST /v1/messages/:id/regenerate` or the MCP `regenerate_message` tool): the instruction now reaches the draft. Since 0.10.0 the job that drafts a message right away dropped it, so the brain wrote a new draft from scratch, ran the value gate, and usually came back with the same draft. Only a revision that the periodic content tick picked up first was applied.
@@ -575,7 +577,8 @@ See the [GitHub Release](https://github.com/claroshq/claros/releases/tag/v0.6.0)
 
 Earlier releases (v0.0.1 to v0.5.2) are listed on the [releases page](https://github.com/claroshq/claros/releases) and as tags.
 
-[Unreleased]: https://github.com/claroshq/claros/compare/v0.19.4...HEAD
+[Unreleased]: https://github.com/claroshq/claros/compare/v0.19.5...HEAD
+[0.19.5]: https://github.com/claroshq/claros/compare/v0.19.4...v0.19.5
 [0.19.4]: https://github.com/claroshq/claros/compare/v0.19.3...v0.19.4
 [0.19.3]: https://github.com/claroshq/claros/compare/v0.19.2...v0.19.3
 [0.19.2]: https://github.com/claroshq/claros/compare/v0.19.1...v0.19.2
