@@ -6,6 +6,10 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+### Changed
+
+- Daily digest: a failed job attempt that Claros runs again is no longer listed as an error. Such attempts are recorded as `job_retried` warnings and summed under **Retried automatically**; **Failed jobs** counts only jobs that failed on their last attempt, and dead letters. A digest with nothing else to report is not sent. Before, a short D1 connection failure that the next attempt got past showed as an error and a failed job.
+
 ## [0.19.4] - 2026-12-04
 
 ### Fixed

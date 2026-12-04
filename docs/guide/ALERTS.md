@@ -11,7 +11,8 @@ Every failure is an event with a severity (`warning`, `error` or `critical`), th
 | Kind | When | Severity |
 |---|---|---|
 | `dead_letter` | A job failed on every retry: the Workers dead letter queue, or a pg-boss job on its last retry. | error |
-| `job_failed` | A job threw an exception. Every attempt is recorded; only the last attempt raises an alert, because a retry usually succeeds. | error |
+| `job_failed` | A job threw an exception on its last attempt. | error |
+| `job_retried` | A job threw an exception and runs again, for example after a short D1 connection failure. Recorded without an alert, because a retry usually succeeds. | warning |
 | `ingest_failed` | A batch item was not stored. An invalid item is a warning. A storage failure is an error; a short D1 connection failure raises an alert only from the third one for a product in 15 minutes. | error or warning |
 | `tick_late` | A periodic job (scan, drain, content, reap, ...) has not completed for three of its intervals. Checked every 5 minutes. Jobs that never ran are not judged. | error |
 | `send_error_rate` | More than 20% of a product's sends on one transport failed over the last 15 minutes, with at least 10 attempts. Failed sends and sends stuck on a transient provider error count. Checked in the drain tick. | error |
@@ -38,7 +39,7 @@ Alert mail is transactional: plain text with a simple HTML part, no List-Unsubsc
 
 ### Daily digest
 
-Every day at 07:00 UTC, the digest lists the open alerts, the last 24 hours of events grouped by fingerprint, the number of failed jobs, sent and failed messages per product, and pending approvals with the oldest one. It is not sent when there are no open alerts, no events and no pending approvals.
+Every day at 07:00 UTC, the digest lists the open alerts, the last 24 hours of events grouped by fingerprint, the number of jobs that failed on their last attempt, the failed attempts that were run again (under **Retried automatically**), sent and failed messages per product, and pending approvals with the oldest one. It is not sent when there are no open alerts, no events other than retried attempts and no pending approvals.
 
 ## Settings
 

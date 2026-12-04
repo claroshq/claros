@@ -131,7 +131,7 @@ describe("dead letters", () => {
     expect(sent).toHaveLength(2);
     expect(sent[1]!.subject).toBe("[Claros] daily digest: 1 open alert");
     expect(sent[1]!.bodyText).toContain(`- 51x error [Acme]: Job ${QUEUE.COMPILE} failed on every retry`);
-    expect(sent[1]!.bodyText).toContain("- 51 (dead letters and job failures)");
+    expect(sent[1]!.bodyText).toContain("- 51 (jobs that failed on their last attempt, and dead letters)");
 
     // The hourly repeat says how many more occurred since the last mail.
     await tick(61);
@@ -373,9 +373,16 @@ describe("retried jobs", () => {
     await recordJobFailure(db, "claros.scan", {}, new Error("down"), at(0), true);
     await tick(1);
     expect(sent).toHaveLength(0);
-    expect(await db.select().from(schema.opsEvents).where(eq(schema.opsEvents.kind, OPS_KIND.JOB_FAILED))).toHaveLength(1);
+    const [retried] = await db.select().from(schema.opsEvents).where(eq(schema.opsEvents.kind, OPS_KIND.JOB_RETRIED));
+    expect(retried).toMatchObject({ severity: "warning", message: "Job claros.scan failed and runs again: down" });
+    expect(await db.select().from(schema.opsEvents).where(eq(schema.opsEvents.kind, OPS_KIND.JOB_FAILED))).toHaveLength(0);
     await recordJobFailure(db, "claros.scan", {}, new Error("down"), at(2));
     await tick(3);
     expect(sent).toHaveLength(1);
+  });
+
+  it("retried attempts alone do not send the digest", async () => {
+    await recordJobFailure(db, "claros.scan", {}, new Error("Network connection lost."), at(0), true);
+    expect((await runDigest(db, { resolveTransport }, at(1))).skipped).toBe("empty");
   });
 });

@@ -122,6 +122,30 @@ describe("mail text", () => {
     expect(m.text).toContain("- 51x error [Acme]");
     expect(m.text).toContain("- Acme: 10 sent, 0 failed");
     expect(m.text).toContain("- Acme: 2 pending, oldest from 2026-11-24T00:00:00Z");
-    expect(m.text).toContain("- 51 (dead letters and job failures)");
+    expect(m.text).toContain("- 51 (jobs that failed on their last attempt, and dead letters)");
+    expect(m.text).not.toContain("Retried automatically");
+  });
+
+  it("the digest lists retried attempts on their own, and they alone do not send it", () => {
+    const retried = { severity: "warning", kind: "job_retried", product: null, lastAt: alert.lastAt };
+    const d: DigestInput = {
+      now: new Date("2026-11-25T07:00:00Z"),
+      openAlerts: [],
+      events: [
+        { ...retried, message: "Job claros.scan failed and runs again: Network connection lost.", count: 2 },
+        { ...retried, message: "Job claros.drain failed and runs again: Network connection lost.", count: 1 },
+      ],
+      failedJobs: 0,
+      sends: [],
+      approvals: [],
+    };
+    expect(digestIsEmpty(d)).toBe(true);
+    const m = buildDigestMail({ ...d, approvals: [{ product: "Acme", pending: 1, oldestAt: null }] }, null);
+    const events = m.text.slice(m.text.indexOf("Events in the last 24 hours"), m.text.indexOf("Failed jobs"));
+    expect(events).toContain("- none");
+    expect(m.text).toContain("- 0 (jobs that failed on their last attempt, and dead letters)");
+    expect(m.text).toContain("Retried automatically in the last 24 hours\n- 3 failed attempts, each run again by Claros.");
+    expect(m.text).toContain("- 2x: Job claros.scan failed and runs again: Network connection lost.");
+    expect(m.html).not.toContain("error");
   });
 });
