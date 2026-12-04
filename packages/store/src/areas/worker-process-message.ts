@@ -17,6 +17,11 @@ export interface WorkerProcessMessageClaimed {
   flow_step_order: number | null;
   brain_action_type: string | null;
   forced_action_type?: string | null;
+  /** A reviewer's revise instruction, when the message was sent back with one. */
+  revision_request?: string | null;
+  /** The draft on the row when it was claimed (the one under revision). */
+  subject?: string | null;
+  body_text?: string | null;
 }
 
 export interface WorkerProcessMessageQueries {

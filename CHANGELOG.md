@@ -6,6 +6,10 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+### Fixed
+
+- Revise a draft (an instruction with **Regenerate** in Approvals, `POST /v1/messages/:id/regenerate` or the MCP `regenerate_message` tool): the instruction now reaches the draft. Since 0.10.0 the job that drafts a message right away dropped it, so the brain wrote a new draft from scratch, ran the value gate, and usually came back with the same draft. Only a revision that the periodic content tick picked up first was applied.
+
 ### Changed
 
 - Daily digest: a failed job attempt that Claros runs again is no longer listed as an error. Such attempts are recorded as `job_retried` warnings and summed under **Retried automatically**; **Failed jobs** counts only jobs that failed on their last attempt, and dead letters. A digest with nothing else to report is not sent. Before, a short D1 connection failure that the next attempt got past showed as an error and a failed job.

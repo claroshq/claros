@@ -30,9 +30,30 @@ for (const factory of testBackends()) {
         flow_step_order: expect.any(Number),
         brain_action_type: "welcome",
         forced_action_type: null,
+        revision_request: null,
+        subject: null,
+        body_text: null,
       });
       expect(await getMessage(b, id)).toMatchObject({ status: "generating", updatedAt: NOW });
       expect(await b.store.workerProcessMessage.claimPendingGenerationMessage(t, id, NOW)).toBeNull();
+    });
+
+    it("claimPendingGenerationMessage returns a revise request with the draft under revision", async () => {
+      const t = await b.newTenant();
+      const id = await seedMessage(b, {
+        tenantId: t,
+        status: "pending_generation",
+        brainActionType: "winback",
+        subject: "It has been a while",
+        bodyText: "That is what Pro is for.",
+        revisionRequest: "Remove the Pro pitch.",
+      });
+      expect(await b.store.workerProcessMessage.claimPendingGenerationMessage(t, id, NOW)).toMatchObject({
+        brain_action_type: "winback",
+        revision_request: "Remove the Pro pitch.",
+        subject: "It has been a while",
+        body_text: "That is what Pro is for.",
+      });
     });
 
     it("claimPendingGenerationMessage respects tenant and status", async () => {

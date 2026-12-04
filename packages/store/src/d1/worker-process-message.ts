@@ -31,6 +31,9 @@ export function d1WorkerProcessMessage(db: D1Db): WorkerProcessMessageQueries {
           flow_step_order: lifecycleMessages.flowStepOrder,
           brain_action_type: lifecycleMessages.brainActionType,
           forced_action_type: lifecycleMessages.forcedActionType,
+          revision_request: lifecycleMessages.revisionRequest,
+          subject: lifecycleMessages.subject,
+          body_text: lifecycleMessages.bodyText,
         });
       return rows[0] ?? null;
     },
