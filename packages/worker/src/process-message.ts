@@ -79,6 +79,11 @@ export async function handleProcessMessage(
     flowStepOrder: row.flow_step_order,
     brainActionType: row.brain_action_type,
     forcedActionType: row.forced_action_type ?? null,
+    // A revise request: the same fields the content tick passes, so the
+    // reviewer's instruction reaches the draft whichever path claims it.
+    revisionRequest: row.revision_request ?? null,
+    previousSubject: row.subject ?? null,
+    previousBodyText: row.body_text ?? null,
   };
 
   const llm: LlmCallStats = { calls: 0, errors: 0 };

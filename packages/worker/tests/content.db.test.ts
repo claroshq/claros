@@ -1110,6 +1110,37 @@ describe("content generation worker", () => {
       expect(msg.revisionRequest).toBeNull();
       expect(msg.brainReasoning).toContain("reviewer's request");
     });
+
+    it("the single-message job revises too, not a fresh draft that drops the instruction", async () => {
+      if (!dbAvailable) return;
+      const contactId = await insertContact("revise-job");
+      const flowId = await insertFlow("Revise Job Flow");
+      const membershipId = await insertMembership(contactId, flowId);
+      const messageId = await insertPendingGenerationMessage({ contactId, flowId, membershipId, brainActionType: "winback" });
+      await db.execute(sql`
+        UPDATE lifecycle_messages
+        SET subject = 'It has been a while', body_text = 'That is what Pro is for.', revision_request = 'Remove the Pro pitch.'
+        WHERE id = ${messageId}
+      `);
+      mockDraft.mockResolvedValue({ ok: true, draft: { subject: "Fundup in your assistant", body_markdown: "Ask your assistant." } });
+
+      const r = await handleProcessMessage({ tenant_id: testTenantId, message_id: messageId }, db);
+      expect(r).toMatchObject({ claimed: true, outcome: "advanced" });
+      expect(mockDecide).not.toHaveBeenCalled();
+      expect(mockAssess).not.toHaveBeenCalled();
+      const ctx = mockDraft.mock.calls[0]![1] as { brain_instruction: string };
+      expect(ctx.brain_instruction).toContain("REVISION REQUEST");
+      expect(ctx.brain_instruction).toContain("PREVIOUS SUBJECT: It has been a while");
+      expect(ctx.brain_instruction).toContain("That is what Pro is for.");
+      expect(ctx.brain_instruction).toContain("Remove the Pro pitch.");
+
+      const msg = await getMessage(messageId);
+      expect(msg.status).toBe("pending_approval");
+      expect(msg.bodyText).toContain("Ask your assistant");
+      expect(msg.brainActionType).toBe("winback");
+      expect(msg.revisionRequest).toBeNull();
+      expect(msg.brainReasoning).toContain("reviewer's request");
+    });
   });
 
   describe("value gate (task 20)", () => {
