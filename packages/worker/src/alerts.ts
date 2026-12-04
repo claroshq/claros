@@ -3,7 +3,7 @@
  *
  * Recording (each writes an ops_event; the fingerprint groups repeats into
  * one ops_alert):
- *   - recordJobFailure       a job threw inside runJob (error; alerts on the last attempt only)
+ *   - recordJobFailure       a job threw inside runJob (job_retried warning, or job_failed error on the last attempt)
  *   - recordDeadLetter       a job failed on every retry (error)
  *   - recordTickRun          heartbeat: instance setting tick.<name> after each periodic run
  *   - checkLateTicks         a periodic job older than 3 intervals (error), in the content tick
@@ -124,7 +124,10 @@ export function errorText(err: unknown): string {
   return parts.length > 0 ? parts.join("\n") : String(err);
 }
 
-/** A job threw inside runJob. An attempt that will be retried is recorded without an alert. */
+/**
+ * A job threw inside runJob. An attempt that will be retried is recorded as a
+ * job_retried warning without an alert; the last attempt as a job_failed error.
+ */
 export async function recordJobFailure(
   db: Db,
   job: string,
@@ -136,10 +139,10 @@ export async function recordJobFailure(
   await recordOpsEvent(
     db,
     {
-      kind: OPS_KIND.JOB_FAILED,
-      severity: "error",
+      kind: willRetry ? OPS_KIND.JOB_RETRIED : OPS_KIND.JOB_FAILED,
+      severity: willRetry ? "warning" : "error",
       tenantId: tenantOf(data),
-      message: `Job ${job} failed: ${errorText(err)}`,
+      message: `Job ${job} failed${willRetry ? " and runs again" : ""}: ${errorText(err)}`,
       context: { job, data: (data ?? null) as Record<string, unknown> | null },
     },
     now,

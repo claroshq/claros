@@ -15,8 +15,10 @@ export type OpsSeverity = (typeof OPS_SEVERITIES)[number];
 export const OPS_KIND = {
   /** A job failed on every retry (Workers dead letter queue, pg-boss retries exhausted). */
   DEAD_LETTER: "dead_letter",
-  /** A job threw inside runJob (each attempt is recorded; only the last one alerts). */
+  /** A job threw inside runJob on its last attempt. */
   JOB_FAILED: "job_failed",
+  /** A job threw inside runJob and the runtime runs it again (warning, no alert). */
+  JOB_RETRIED: "job_retried",
   /** A periodic job has not completed for TICK_LATE_FACTOR intervals. */
   TICK_LATE: "tick_late",
   /** More than 20% of a product's sends on one transport failed over 15 minutes. */
@@ -255,9 +257,9 @@ export function buildStormMail(alerts: AlertMailAlert[], healthUrl: string | nul
 export interface DigestInput {
   now: Date;
   openAlerts: AlertMailAlert[];
-  /** Last 24 hours of events grouped by fingerprint. */
+  /** Last 24 hours of events grouped by fingerprint. Groups of kind job_retried are listed on their own, under "Retried automatically". */
   events: Array<{ severity: string; kind: string; message: string; product: string | null; count: number; lastAt: Date }>;
-  /** Dead letters plus job failures in the last 24 hours. */
+  /** Dead letters plus jobs that failed on their last attempt, in the last 24 hours. */
   failedJobs: number;
   sends: Array<{ product: string; sent: number; failed: number }>;
   approvals: Array<{ product: string; pending: number; oldestAt: Date | null }>;
@@ -267,7 +269,7 @@ export interface DigestInput {
 export function digestIsEmpty(d: DigestInput): boolean {
   return (
     d.openAlerts.length === 0 &&
-    d.events.length === 0 &&
+    d.events.every((e) => e.kind === OPS_KIND.JOB_RETRIED) &&
     d.failedJobs === 0 &&
     d.approvals.every((a) => a.pending === 0)
   );
@@ -295,11 +297,21 @@ export function buildDigestMail(d: DigestInput, healthUrl: string | null): Alert
       (a) => `- ${a.severity}${a.product ? ` [${a.product}]` : ""}: ${short(a.message, 160)} (${a.count}x, last ${iso(a.lastAt)})`,
     ),
   );
+  const retried = d.events.filter((e) => e.kind === OPS_KIND.JOB_RETRIED);
   section(
     "Events in the last 24 hours",
-    d.events.map((e) => `- ${e.count}x ${e.severity}${e.product ? ` [${e.product}]` : ""}: ${short(e.message, 160)}`),
+    d.events
+      .filter((e) => e.kind !== OPS_KIND.JOB_RETRIED)
+      .map((e) => `- ${e.count}x ${e.severity}${e.product ? ` [${e.product}]` : ""}: ${short(e.message, 160)}`),
   );
-  section("Failed jobs in the last 24 hours", [`- ${d.failedJobs} (dead letters and job failures)`]);
+  section("Failed jobs in the last 24 hours", [`- ${d.failedJobs} (jobs that failed on their last attempt, and dead letters)`]);
+  if (retried.length > 0) {
+    const attempts = retried.reduce((n, e) => n + e.count, 0);
+    section("Retried automatically in the last 24 hours", [
+      `- ${attempts} failed attempt${attempts === 1 ? "" : "s"}, each run again by Claros. A job that fails on every attempt is counted under Failed jobs.`,
+      ...retried.map((e) => `- ${e.count}x${e.product ? ` [${e.product}]` : ""}: ${short(e.message, 160)}`),
+    ]);
+  }
   section(
     "Sends in the last 24 hours",
     d.sends.map((s) => `- ${s.product}: ${s.sent} sent, ${s.failed} failed`),
