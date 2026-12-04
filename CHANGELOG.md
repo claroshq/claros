@@ -6,6 +6,8 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+## [0.19.4] - 2026-12-04
+
 ### Fixed
 
 - Drafts no longer fail because the LLM wrote text around its JSON answer ("LLM returned invalid JSON"), which happened with Claude, mostly on `choose` steps. Claude is now given a strict JSON schema for the decide, choose, draft, opening line and value check calls. For every provider, text or a code fence around the JSON is ignored, and an answer that still cannot be used is sent back to the model once with what was wrong.
@@ -565,7 +567,8 @@ See the [GitHub Release](https://github.com/claroshq/claros/releases/tag/v0.6.0)
 
 Earlier releases (v0.0.1 to v0.5.2) are listed on the [releases page](https://github.com/claroshq/claros/releases) and as tags.
 
-[Unreleased]: https://github.com/claroshq/claros/compare/v0.19.3...HEAD
+[Unreleased]: https://github.com/claroshq/claros/compare/v0.19.4...HEAD
+[0.19.4]: https://github.com/claroshq/claros/compare/v0.19.3...v0.19.4
 [0.19.3]: https://github.com/claroshq/claros/compare/v0.19.2...v0.19.3
 [0.19.2]: https://github.com/claroshq/claros/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/claroshq/claros/compare/v0.19.0...v0.19.1
