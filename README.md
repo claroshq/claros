@@ -1,6 +1,6 @@
 # Claros
 
-**The open-source lifecycle email engine.** Your data, your transport, your LLM.
+**The open-source lifecycle email engine.** Your data, your transport, your LLM. Website and docs: [claros.org](https://claros.org).
 
 An AI-native alternative to Customer.io, Loops, and Mautic. Flows are written in plain language, compiled once by an LLM into a deterministic execution plan, and run by a deterministic engine. Self-host it with Postgres (one Docker image, one database, no Redis, no Kafka, no message broker) or on Cloudflare Workers + D1. One instance can serve several products.
 
