@@ -6,6 +6,12 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+## [0.19.6] - 2026-12-07
+
+### Changed
+
+- The README links to claros.org, the website and docs, in its first paragraph.
+
 ## [0.19.5] - 2026-12-04
 
 ### Fixed
@@ -577,7 +583,8 @@ See the [GitHub Release](https://github.com/claroshq/claros/releases/tag/v0.6.0)
 
 Earlier releases (v0.0.1 to v0.5.2) are listed on the [releases page](https://github.com/claroshq/claros/releases) and as tags.
 
-[Unreleased]: https://github.com/claroshq/claros/compare/v0.19.5...HEAD
+[Unreleased]: https://github.com/claroshq/claros/compare/v0.19.6...HEAD
+[0.19.6]: https://github.com/claroshq/claros/compare/v0.19.5...v0.19.6
 [0.19.5]: https://github.com/claroshq/claros/compare/v0.19.4...v0.19.5
 [0.19.4]: https://github.com/claroshq/claros/compare/v0.19.3...v0.19.4
 [0.19.3]: https://github.com/claroshq/claros/compare/v0.19.2...v0.19.3
