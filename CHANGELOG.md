@@ -6,6 +6,8 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-08
+
 ### Added
 
 - `settings.brain.draft_traits` (config as code): up to 20 contact trait keys the drafting model and the value gate see under CONTACT, for example a plan name or the feature a contact uses most. Before, custom traits reached conditions and `{{traits.x}}` but never the model, and the CONTACT `Plan:` line stayed empty for every ingested contact, because ingest stores the `plan` trait as the payment status (shown as `Payment:`). Strings, numbers and booleans are shown, each value cut to 200 characters. Capability `draft_traits`.
@@ -591,7 +593,8 @@ See the [GitHub Release](https://github.com/claroshq/claros/releases/tag/v0.6.0)
 
 Earlier releases (v0.0.1 to v0.5.2) are listed on the [releases page](https://github.com/claroshq/claros/releases) and as tags.
 
-[Unreleased]: https://github.com/claroshq/claros/compare/v0.19.6...HEAD
+[Unreleased]: https://github.com/claroshq/claros/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/claroshq/claros/compare/v0.19.6...v0.20.0
 [0.19.6]: https://github.com/claroshq/claros/compare/v0.19.5...v0.19.6
 [0.19.5]: https://github.com/claroshq/claros/compare/v0.19.4...v0.19.5
 [0.19.4]: https://github.com/claroshq/claros/compare/v0.19.3...v0.19.4
