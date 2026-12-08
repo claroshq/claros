@@ -3,8 +3,10 @@
  *
  * The page always renders the same skeleton, whatever needs attention:
  *   1. Needs you: approvals (with the first drafts inline), failures,
- *      compile errors, ingestion gaps, deliverability and lifecycle signals.
- *      Collapses to one quiet line when nothing does.
+ *      compile errors, ingestion gaps and deliverability. Only items that
+ *      go away once you act on them belong here: lifecycle movement is
+ *      information, not a task, and lives in the side column's Lifecycle
+ *      card. Collapses to one quiet line when nothing needs you.
  *   2. This week: sent, opens, new people, events, each with its own link.
  *   3. Main column: recent activity (mail sent, people who joined, knowledge
  *      base edits, merged by time) and the active flows with their week.
@@ -18,7 +20,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import {
-  Activity,
   AlertTriangle,
   ArrowRight,
   ArrowUpRight,
@@ -246,7 +247,6 @@ function useAttentionItems(flows: Flow[]) {
   const failed = useHomeFailedMessages();
   const ingest = useIngestStatus(false);
   const sending = useHomeSending();
-  const lifecycle = useHomeLifecycle();
 
   const isLoading = pending.isLoading || failed.isLoading || ingest.isLoading;
   const items: AttentionItem[] = [];
@@ -325,21 +325,6 @@ function useAttentionItems(flows: Flow[]) {
             : "None the week before. Review content and recipient quality before the next drain.",
         linkTo: "/analytics",
         linkLabel: "Analytics",
-      });
-    }
-  }
-
-  if (lifecycle.data) {
-    const entered = lifecycle.data.movement.per_state.find((s) => s.state === "at_risk")?.entered ?? 0;
-    if (entered >= 3) {
-      items.push({
-        key: "at-risk",
-        icon: Activity,
-        tone: "pop",
-        title: `${plural(entered, "person", "people")} moved to at_risk this week`,
-        description: "They stopped engaging but have not gone quiet yet. A short, personal flow works better than a blast.",
-        linkTo: "/people?state=at_risk",
-        linkLabel: "See who",
       });
     }
   }

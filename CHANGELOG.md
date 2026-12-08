@@ -6,6 +6,10 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+### Changed
+
+- Dashboard, Home: **Needs you** no longer lists people who moved to at_risk this week. It had no action that cleared it, so on an active product it never went away and kept **Nothing needs you** from showing. The week's lifecycle movement, at_risk included, stays on the Lifecycle card in the side column.
+
 ## [0.19.6] - 2026-12-07
 
 ### Changed
