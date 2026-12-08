@@ -217,3 +217,15 @@ describe("assess()", () => {
     }
   });
 });
+
+describe("buildAssessMessages: draft_traits", () => {
+  it("shows the gate the same traits the drafter saw, so a plan name in the draft is not taken as invented", async () => {
+    const { buildAssessMessages } = await import("../src/prompts/assess.js");
+    const messages = buildAssessMessages({
+      draftCtx: { contact: { name: "Bob", traits: { plan_name: "Pro" } } },
+      subject: "s",
+      body_markdown: "b",
+    });
+    expect(messages.map((m) => m.content).join("\n")).toContain("plan_name: Pro");
+  });
+});

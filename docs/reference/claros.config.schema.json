@@ -157,6 +157,14 @@
               },
               "maxItems": 100
             },
+            "draft_traits": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+              },
+              "maxItems": 20
+            },
             "assess": {
               "type": "object",
               "properties": {

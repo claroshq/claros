@@ -260,6 +260,12 @@ describe("buildDraftMessages()", () => {
     expect(user).toContain("Signed up: 2025-03-01");
   });
 
+  it("shows the traits named in settings.brain.draft_traits under CONTACT, in order", () => {
+    const messages = buildDraftMessages({ contact: { name: "Bob", traits: { plan_name: "Pro", top_gap: "contacts" } } });
+    const user = messages[1]!.content;
+    expect(user).toContain("CONTACT:\nName: Bob\nplan_name: Pro\ntop_gap: contacts");
+  });
+
   it("includes lifecycle state", () => {
     const messages = buildDraftMessages({
       lifecycle: { state: "engaged", tenure_days: 10, engagement_depth: "light", payment_status: "trial" },

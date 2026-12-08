@@ -30,6 +30,8 @@ export interface DraftPromptContext {
     company?: string;
     plan?: string;
     signup_date?: string;
+    /** The traits named in settings.brain.draft_traits, key to shown value. */
+    traits?: Record<string, string>;
   };
   /** Current lifecycle state and metadata. */
   lifecycle?: {
@@ -184,6 +186,7 @@ export function buildDraftMessages(ctx: DraftPromptContext): ChatMessage[] {
     if (c.company) parts.push(`Company: ${c.company}`);
     if (c.plan) parts.push(`Plan: ${c.plan}`);
     if (c.signup_date) parts.push(`Signed up: ${c.signup_date}`);
+    parts.push(...contactTraitLines(c.traits));
     if (parts.length > 0) {
       userParts.push(`\nCONTACT:\n${parts.join("\n")}`);
     }
@@ -292,4 +295,10 @@ export function buildDraftMessages(ctx: DraftPromptContext): ChatMessage[] {
     { role: "system", content: SYSTEM_PROMPT + productSystemSuffix(ctx) },
     { role: "user", content: userParts.join("\n") },
   ];
+}
+
+/** One `key: value` line per trait in settings.brain.draft_traits, in the order given. */
+export function contactTraitLines(traits: Record<string, string> | undefined): string[] {
+  if (!traits) return [];
+  return Object.entries(traits).map(([k, v]) => `${k}: ${v}`);
 }

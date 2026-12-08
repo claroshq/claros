@@ -26,6 +26,14 @@ describe("schema", () => {
     expect(clarosConfigSchema.safeParse({ webhooks: [{ slug: "w", url: "ftp://x", events: ["message.sent"] }] }).success).toBe(false);
     expect(clarosConfigSchema.safeParse({ webhooks: [{ slug: "w", url: "https://x.example", events: ["message.nope"] }] }).success).toBe(false);
   });
+
+  it("settings.brain.draft_traits takes up to 20 trait keys", () => {
+    const at = (draft_traits: unknown) => clarosConfigSchema.safeParse({ settings: { brain: { draft_traits } } }).success;
+    expect(at(["plan_name", "top.gap", "uses-api"])).toBe(true);
+    expect(at(["has space"])).toBe(false);
+    expect(at([""])).toBe(false);
+    expect(at(Array.from({ length: 21 }, (_, i) => `t${i}`))).toBe(false);
+  });
 });
 
 function emptyState(): ConfigState {

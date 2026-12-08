@@ -6,6 +6,10 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+### Added
+
+- `settings.brain.draft_traits` (config as code): up to 20 contact trait keys the drafting model and the value gate see under CONTACT, for example a plan name or the feature a contact uses most. Before, custom traits reached conditions and `{{traits.x}}` but never the model, and the CONTACT `Plan:` line stayed empty for every ingested contact, because ingest stores the `plan` trait as the payment status (shown as `Payment:`). Strings, numbers and booleans are shown, each value cut to 200 characters. Capability `draft_traits`.
+
 ### Changed
 
 - Dashboard, Home: **Needs you** no longer lists people who moved to at_risk this week. It had no action that cleared it, so on an active product it never went away and kept **Nothing needs you** from showing. The week's lifecycle movement, at_risk included, stays on the Lifecycle card in the side column.

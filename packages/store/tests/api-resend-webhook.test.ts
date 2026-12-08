@@ -207,7 +207,7 @@ for (const factory of testBackends()) {
         .select()
         .from(b.schema.messageEvents)
         .where(eq(b.schema.messageEvents.messageId, id))
-        .orderBy(sql`${b.schema.messageEvents.providerEventId} IS NULL`);
+        .orderBy(sql`${b.schema.messageEvents.providerEventId} IS NULL`, b.schema.messageEvents.providerEventId);
       expect(rows[0]).toMatchObject({ tenantId: t, eventType: "clicked", providerEventId: "evt_1" });
       expect(rows[0].occurredAt.getTime()).toBe(Date.parse(occurredAt));
       expect(rows[0].createdAt).toBeInstanceOf(Date);

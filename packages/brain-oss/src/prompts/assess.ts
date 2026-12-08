@@ -31,7 +31,7 @@
  * The budget machinery must be extended to cover the assessment path before the
  * worker is wired. See the next slice for the budget coverage requirement.
  */
-import { productSystemSuffix } from "./draft.js";
+import { contactTraitLines, productSystemSuffix } from "./draft.js";
 import type { ChatMessage } from "../providers/types.js";
 import type { DraftPromptContext } from "./draft.js";
 
@@ -130,6 +130,7 @@ export function buildAssessMessages(ctx: AssessPromptContext): ChatMessage[] {
   if (draftCtx.contact?.company) contactLines.push(`Company: ${draftCtx.contact.company}`);
   if (draftCtx.contact?.plan) contactLines.push(`Plan: ${draftCtx.contact.plan}`);
   if (draftCtx.contact?.signup_date) contactLines.push(`Signed up: ${draftCtx.contact.signup_date}`);
+  contactLines.push(...contactTraitLines(draftCtx.contact?.traits));
   if (contactLines.length > 0) {
     userParts.push(`\nCONTACT:\n${contactLines.join("\n")}`);
   }

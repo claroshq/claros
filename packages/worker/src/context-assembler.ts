@@ -73,6 +73,8 @@ export interface AssembledContext {
    * decide-path measurement.
    */
   lastSeen?: string;
+  /** The contact's traits (contacts.properties), for settings.brain.draft_traits. */
+  contactProperties?: Record<string, unknown>;
   /**
    * template_ref from the compiled plan step, if present.
    * When set, the content worker skips decide/draft/assess and renders
@@ -314,6 +316,7 @@ export async function assembleContext(
     decideCtx,
     draftCtx,
     lastSeen,
+    ...(contactResult.properties ? { contactProperties: contactResult.properties } : {}),
     templateRef: flowResult.templateRef,
     step: flowResult.step,
     droppedSections: [],

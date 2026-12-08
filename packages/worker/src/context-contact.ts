@@ -114,6 +114,8 @@ export interface ContactSectionsResult {
    * Matches the spec's top-level "first_contact" boolean.
    */
   firstContact: boolean;
+  /** contacts.properties (the contact's traits), for settings.brain.draft_traits. */
+  properties?: Record<string, unknown>;
 }
 
 // ---------------------------------------------------------------------------
@@ -313,5 +315,6 @@ export async function buildContactSections(
     tenure,
     priorContact,
     firstContact: totalSent === 0,
+    ...(row.properties != null ? { properties: row.properties as Record<string, unknown> } : {}),
   };
 }
