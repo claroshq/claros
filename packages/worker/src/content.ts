@@ -476,6 +476,9 @@ export async function processOneContentMessage(
     // 1a. Render facts of the product (links, guidelines, locale, data sources).
     const info = await storeFor(db).workerContent.getRenderInfo({ tenantId: candidate.tenantId, flowId: candidate.flowId });
     const extras: RenderExtras = { links: productLinks(info?.settings), context: undefined };
+    // The traits the product shows the drafting model and the value gate (settings.brain.draft_traits).
+    const shownTraits = draftTraits(info?.settings, assembled.contactProperties);
+    if (shownTraits) assembled.draftCtx.contact = { ...assembled.draftCtx.contact, traits: shownTraits };
     const step = assembled.step;
     // P5b: {{event.*}}, the properties of the event that enrolled the contact.
     extras.event = await storeFor(db).workerContent.getMembershipTriggerProperties({ tenantId: candidate.tenantId, membershipId: candidate.membershipId });
@@ -1132,6 +1135,31 @@ export function productGuidelines(settings: Record<string, unknown> | null | und
   const g = (settings?.brain as { guidelines?: unknown } | undefined)?.guidelines;
   if (typeof g !== "string" || g.trim() === "") return undefined;
   return g.length > GUIDELINES_MAX_CHARS ? `${g.slice(0, GUIDELINES_MAX_CHARS)}\n(guidelines truncated)` : g;
+}
+
+/** Most characters of one trait value shown to the model (settings.brain.draft_traits). */
+export const DRAFT_TRAIT_MAX_CHARS = 200;
+
+/**
+ * The contact traits named in settings.brain.draft_traits, in that order, as
+ * shown values; undefined when none is listed or none is set. Strings,
+ * numbers and booleans only: objects, arrays, null and blank strings are left out.
+ */
+export function draftTraits(
+  settings: Record<string, unknown> | null | undefined,
+  properties: Record<string, unknown> | null | undefined,
+): Record<string, string> | undefined {
+  const keys = (settings?.brain as { draft_traits?: unknown } | undefined)?.draft_traits;
+  if (!Array.isArray(keys) || !properties) return undefined;
+  const out: Record<string, string> = {};
+  for (const k of keys) {
+    if (typeof k !== "string" || k in out) continue;
+    const v = properties[k];
+    if (typeof v === "string" && v.trim() !== "") out[k] = v.length > DRAFT_TRAIT_MAX_CHARS ? `${v.slice(0, DRAFT_TRAIT_MAX_CHARS)}...` : v;
+    else if (typeof v === "number" && Number.isFinite(v)) out[k] = String(v);
+    else if (typeof v === "boolean") out[k] = String(v);
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /** The product's named links (settings.links), or {}. */

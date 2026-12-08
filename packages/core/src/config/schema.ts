@@ -300,6 +300,14 @@ export const configSettingsSchema = z
          */
         text_rules: z.array(textRuleSchema).max(100).optional(),
         /**
+         * Contact traits the drafting model and the value gate see, by key,
+         * under CONTACT (for example a plan name or the feature a contact
+         * uses most). Traits not listed here reach conditions and
+         * {{traits.x}} only. Strings, numbers and booleans are shown, each
+         * value cut to 200 characters.
+         */
+        draft_traits: z.array(z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/)).max(20).optional(),
+        /**
          * P5b: the value gate. enabled false skips it (drafts go straight to
          * approval); threshold (1-10) asks the gate for a score and holds
          * back drafts that score below it.

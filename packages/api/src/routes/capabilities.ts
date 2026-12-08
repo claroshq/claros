@@ -54,6 +54,7 @@ export const FEATURES = [
   "kb_import",
   "link_allowlist",
   "text_rules",
+  "draft_traits",
   "ai_opening_line",
   "choose_step",
   "history_import",

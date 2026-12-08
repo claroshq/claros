@@ -51,7 +51,7 @@ The response lists each change:
       "params": { "utm_source": "claros", "utm_medium": "email", "utm_campaign": "{{flow.slug}}", "utm_content": "step-{{step.order}}" },
       "click_id": true
     },
-    "brain": { "guidelines": "Short, plain sentences. One call to action.", "text_rules": ["Never promise discounts."] },
+    "brain": { "guidelines": "Short, plain sentences. One call to action.", "text_rules": ["Never promise discounts."], "draft_traits": ["plan_name"] },
     "date_traits": ["trial_ends_at", "first_paid_at"],
     "activation_events": ["project_created"],
     "lifecycle": { "activation_events": ["project_created"], "engagement_events": ["project_created", "report_viewed"] },
@@ -176,7 +176,7 @@ An exit condition `{"trait": {"key": "icp_configured", "op": "eq", "value": true
 | `links` | Named links (`{"billing_url": "https://..."}`): `{{links.billing_url}}` in templates and brain instructions; the drafting model may use only these URLs (see [Flows](FLOWS.md#links-and-text-rules)) |
 | `link_tracking` | See below; `null` removes it |
 | `locale` | The product's locale (`en`, `de-AT`); `null` clears it. The drafting language, and the language of the mail footer and the unsubscribe pages (English and Spanish; other languages fall back to English) |
-| `brain` | `assess` (`{"enabled": false}` turns the value gate off; `{"threshold": 6}` holds back drafts the gate scores below 6 of 10), `guidelines` (markdown, given to the drafting and value-gate models, up to 12,000 characters are used) and `text_rules`: a string is a writing rule for the model, `{"find": "...", "replace": "..."}` rewrites every draft (`find` is literal text or `/pattern/flags`), `{"forbid": "..."}` blocks a draft containing it |
+| `brain` | `assess` (`{"enabled": false}` turns the value gate off; `{"threshold": 6}` holds back drafts the gate scores below 6 of 10), `guidelines` (markdown, given to the drafting and value-gate models, up to 12,000 characters are used) and `text_rules`: a string is a writing rule for the model, `{"find": "...", "replace": "..."}` rewrites every draft (`find` is literal text or `/pattern/flags`), `{"forbid": "..."}` blocks a draft containing it; `draft_traits` (up to 20 trait keys, such as `["plan_name", "main_feature"]`): the drafting and value-gate models see these traits of the contact under CONTACT, each string, number or boolean value cut to 200 characters. Other traits reach conditions and `{{traits.x}}` only, never the model. The `plan` trait is stored as the payment status (shown as `Payment:`), so name a plan trait of your own here |
 | `data_sources` | Context sources for steps: `{"leads": {"url": "https://...", "secret": "...", "timeout_ms": 5000, "modes": ["normal", "inferred"]}}`. `secret` is write-only and stored encrypted (needs `ENCRYPTION_KEY`); `secret_ref` (alias `secret_env`) names an environment variable or Worker secret instead. See [Flows](FLOWS.md#context-sources) |
 | `date_traits` | Identify traits that hold dates (`["trial_ends_at", "first_paid_at"]`), indexed for date triggers. Changing the list re-indexes the product's contacts |
 | `activation_events` | Stored for the features that read them |
