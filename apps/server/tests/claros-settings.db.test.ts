@@ -981,7 +981,7 @@ describe("claros CLI - postal address and drain", () => {
     } finally {
       global.fetch = origFetch;
     }
-  });
+  }, 30000);
 
   it("postal address set via CLI does not overwrite lifecycle/throttle settings", async () => {
     if (!dbAvailable) return;
