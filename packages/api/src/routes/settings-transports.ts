@@ -7,10 +7,18 @@
  *   PATCH  /v1/settings/transports/:id        update a transport (owner)
  *   DELETE /v1/settings/transports/:id        deactivate a transport (owner; kept for history)
  *   POST   /v1/settings/transports/:id/test   send a test email through it (owner)
+ *   POST   /v1/settings/transports/:id/webhook/register
+ *                                             (Resend) register the delivery webhook again (owner)
  *   PUT    /v1/settings/transport-routing     { transactional?, default? } (owner)
  *
  * Kinds and credentials (encrypted at rest with ENCRYPTION_KEY):
  *   resend      { api_key, webhook_secret? }
+ *               Without webhook_secret, Claros registers its delivery webhook
+ *               (BASE_URL/webhooks/resend/<product id>) in the Resend account
+ *               itself and stores the signing secret. That needs a Full access
+ *               key; with a Sending access key the transport is still saved and
+ *               its `webhook.status` is `missing_secret`, so the dashboard shows
+ *               the URL to add by hand.
  *   smtp        { host, port, secure?, username?, password?, reject_unauthorized? }
  *   cloudflare  { account_id, api_token } for the REST API; on Workers with the
  *               send_email binding (EMAIL) both may be omitted.
@@ -33,6 +41,10 @@ import { z } from "zod";
 import { storeFor, type SettingsTransportDetailRow } from "@claros/store";
 import {
   encrypt,
+  decrypt,
+  ensureResendWebhook,
+  deleteResendWebhook,
+  RESEND_WEBHOOK_EVENTS,
   parseEncryptionKey,
   resolveTransportAdapter,
   SmtpTransportAdapter,
@@ -116,8 +128,107 @@ function validationError(c: AppContext, issues: z.ZodIssue[]): Response {
   );
 }
 
+/** How Resend delivery events reach this product. */
+export type WebhookStatus = "auto" | "manual_secret_set" | "missing_secret" | "unreachable_base_url";
+
+export interface WebhookView {
+  url: string;
+  events: readonly string[];
+  status: WebhookStatus;
+  /** Why automatic registration did not work, on the response that tried it. */
+  error?: string;
+}
+
+/** Stored Resend credentials (decrypted config). */
+interface ResendCredentials {
+  apiKey: string;
+  webhookSecret?: string;
+  /** Id of the webhook Claros registered in Resend (deleted with the transport). */
+  webhookId?: string;
+}
+
+/** True when the URL's host cannot be reached from the internet. */
+export function isLoopbackUrl(raw: string): boolean {
+  try {
+    const host = new URL(raw).hostname;
+    return (
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host === "[::1]" ||
+      host === "0.0.0.0" ||
+      /^127\.\d+\.\d+\.\d+$/.test(host)
+    );
+  } catch {
+    return true;
+  }
+}
+
+/** The URL Resend posts this product's delivery events to. */
+export function resendWebhookUrl(baseUrl: string, tenantId: string): string {
+  return `${baseUrl.replace(/\/+$/, "")}/webhooks/resend/${tenantId}`;
+}
+
+function webhookView(baseUrl: string, tenantId: string, creds: ResendCredentials | null, error?: string): WebhookView {
+  const url = resendWebhookUrl(baseUrl, tenantId);
+  let status: WebhookStatus;
+  if (creds?.webhookSecret && creds.webhookId) status = "auto";
+  else if (creds?.webhookSecret) status = "manual_secret_set";
+  else if (isLoopbackUrl(baseUrl)) status = "unreachable_base_url";
+  else status = "missing_secret";
+  return { url, events: RESEND_WEBHOOK_EVENTS, status, ...(error ? { error } : {}) };
+}
+
+function readResendCredentials(config: string, key: Buffer): ResendCredentials | null {
+  try {
+    const parsed = JSON.parse(decrypt(config, key)) as ResendCredentials;
+    return typeof parsed?.apiKey === "string" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The encryption key from the environment, or null. */
+function envEncryptionKey(): Buffer | null {
+  const raw = process.env.ENCRYPTION_KEY;
+  if (!raw) return null;
+  try {
+    return parseEncryptionKey(raw);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Register the delivery webhook for these Resend credentials, unless the
+ * base URL is not reachable. Returns the credentials to store and an error
+ * message when registration did not work.
+ */
+async function autoRegister(
+  baseUrl: string,
+  tenantId: string,
+  creds: ResendCredentials,
+): Promise<{ creds: ResendCredentials; error?: string }> {
+  if (isLoopbackUrl(baseUrl)) {
+    return {
+      creds,
+      error: "BASE_URL points at this machine, so Resend cannot reach Claros. Set BASE_URL to the public address.",
+    };
+  }
+  const result = await ensureResendWebhook(creds.apiKey, resendWebhookUrl(baseUrl, tenantId));
+  if (result.ok) return { creds: { ...creds, webhookSecret: result.signingSecret, webhookId: result.webhookId } };
+  return {
+    creds,
+    error:
+      result.reason === "forbidden"
+        ? "This API key can only send email, so Claros could not add the webhook. Use a Full access key, or add the webhook in Resend yourself."
+        : `Resend did not accept the webhook: ${result.message}`,
+  };
+}
+
 /** Transport as the API shows it: never any credential. */
-export function serializeTransport(row: SettingsTransportDetailRow) {
+export function serializeTransport(row: SettingsTransportDetailRow, extra: { webhook?: WebhookView } = {}) {
   return {
     id: row.id,
     kind: row.kind,
@@ -130,6 +241,7 @@ export function serializeTransport(row: SettingsTransportDetailRow) {
     dkim_verified: row.dkimVerified,
     is_active: row.isActive,
     created_at: row.createdAt,
+    ...(extra.webhook ? { webhook: extra.webhook } : {}),
   };
 }
 
@@ -204,11 +316,21 @@ function encryptionKey(c: AppContext): { ok: true; key: Buffer } | { ok: false; 
 async function buildCredentials(
   kind: string,
   input: CredentialInput,
+  current: ResendCredentials | null = null,
 ): Promise<{ ok: true; credentials: Record<string, unknown> } | { ok: false; status: 400 | 422; error: string }> {
   if (kind === "resend") {
-    if (!input.api_key) return { ok: false, status: 400, error: "api_key is required for Resend." };
-    const credentials: Record<string, unknown> = { apiKey: input.api_key };
-    if (input.webhook_secret) credentials.webhookSecret = input.webhook_secret;
+    // On PATCH, fields left out keep their stored value: a secret can be
+    // added without sending the API key again.
+    const apiKey = input.api_key ?? current?.apiKey;
+    if (!apiKey) return { ok: false, status: 400, error: "api_key is required for Resend." };
+    const credentials: Record<string, unknown> = { apiKey };
+    const keyChanged = Boolean(current && input.api_key && input.api_key !== current.apiKey);
+    if (input.webhook_secret) {
+      credentials.webhookSecret = input.webhook_secret;
+    } else if (current && !keyChanged && input.webhook_secret === undefined) {
+      if (current.webhookSecret) credentials.webhookSecret = current.webhookSecret;
+      if (current.webhookId) credentials.webhookId = current.webhookId;
+    }
     return { ok: true, credentials };
   }
   if (kind === "smtp") {
@@ -370,12 +492,28 @@ function escapeHtml(s: string): string {
 }
 
 /** Register the multi-transport routes on the settings router. */
-export function registerTransportRoutes(r: RoleRouter): void {
+export function registerTransportRoutes(r: RoleRouter, opts: { baseUrl?: string } = {}): void {
+  const baseUrl = () => opts.baseUrl ?? process.env.BASE_URL ?? `http://localhost:${process.env.PORT ?? 3000}`;
+
+  /** The webhook view of a Resend transport (reads its stored credentials). */
+  async function webhookOf(db: Db, tenantId: string, row: SettingsTransportDetailRow, error?: string) {
+    if (row.kind !== "resend") return undefined;
+    const key = envEncryptionKey();
+    const full = await storeFor(db).apiSettings.findActiveTransport({ tenantId, id: row.id });
+    const creds = key && full ? readResendCredentials(full.config, key) : null;
+    return webhookView(baseUrl(), tenantId, creds, error);
+  }
+
+  async function present(db: Db, tenantId: string, row: SettingsTransportDetailRow, error?: string) {
+    return serializeTransport(row, { webhook: await webhookOf(db, tenantId, row, error) });
+  }
+
   r.get("/transports", "member", allowInstanceKey("transports:write"), async (c) => {
     const db: Db = c.var.db;
-    const setup = await loadTransportSetup(db, c.var.tenant!.id);
+    const tenantId = c.var.tenant!.id;
+    const setup = await loadTransportSetup(db, tenantId);
     return c.json({
-      transports: setup.active.map(serializeTransport),
+      transports: await Promise.all(setup.active.map((t) => present(db, tenantId, t))),
       routing: { transactional: setup.routing.transactional ?? null, default: setup.routing.default ?? null },
       effective: {
         default: setup.defaultTransport?.id ?? null,
@@ -396,17 +534,25 @@ export function registerTransportRoutes(r: RoleRouter): void {
     const creds = await buildCredentials(body.kind, body);
     if (!creds.ok) return c.json({ error: creds.error }, creds.status);
 
+    let credentials = creds.credentials;
+    let webhookError: string | undefined;
+    if (body.kind === "resend" && !body.webhook_secret) {
+      const registered = await autoRegister(baseUrl(), tenantId, credentials as unknown as ResendCredentials);
+      credentials = registered.creds as unknown as Record<string, unknown>;
+      webhookError = registered.error;
+    }
+
     const inserted = await storeFor(db).apiSettings.insertTransport({
       tenantId,
       kind: body.kind,
       name: body.name ?? null,
-      encryptedConfig: encrypt(JSON.stringify(creds.credentials), key.key),
+      encryptedConfig: encrypt(JSON.stringify(credentials), key.key),
       fromEmail: body.from_email,
       fromName: body.from_name ?? null,
       replyTo: body.reply_to ?? null,
       dailyLimit: body.daily_limit ?? null,
     });
-    return c.json({ transport: serializeTransport(inserted!) }, 201);
+    return c.json({ transport: await present(db, tenantId, inserted!, webhookError) }, 201);
   });
 
   r.patch("/transports/:id", "owner", allowInstanceKey("transports:write"), async (c) => {
@@ -422,12 +568,21 @@ export function registerTransportRoutes(r: RoleRouter): void {
     if (!current) return c.json({ error: "Transport not found." }, 404);
 
     let encryptedConfig: string | undefined;
+    let webhookError: string | undefined;
     if (hasCredentialInput(body)) {
       const key = encryptionKey(c);
       if (!key.ok) return key.response;
-      const creds = await buildCredentials(current.kind, body);
+      const stored = current.kind === "resend" ? readResendCredentials(current.config, key.key) : null;
+      const creds = await buildCredentials(current.kind, body, stored);
       if (!creds.ok) return c.json({ error: creds.error }, creds.status);
-      encryptedConfig = encrypt(JSON.stringify(creds.credentials), key.key);
+      let credentials = creds.credentials;
+      // A new API key with no secret given: register the webhook for it.
+      if (current.kind === "resend" && !credentials.webhookSecret && body.api_key) {
+        const registered = await autoRegister(baseUrl(), tenantId, credentials as unknown as ResendCredentials);
+        credentials = registered.creds as unknown as Record<string, unknown>;
+        webhookError = registered.error;
+      }
+      encryptedConfig = encrypt(JSON.stringify(credentials), key.key);
     }
 
     const updated = await storeFor(db).apiSettings.updateTransport({
@@ -443,7 +598,33 @@ export function registerTransportRoutes(r: RoleRouter): void {
       },
     });
     if (!updated) return c.json({ error: "Transport not found." }, 404);
-    return c.json({ transport: serializeTransport(updated) });
+    return c.json({ transport: await present(db, tenantId, updated, webhookError) });
+  });
+
+  r.post("/transports/:id/webhook/register", "owner", allowInstanceKey("transports:write"), async (c) => {
+    const id = c.req.param("id") ?? "";
+    if (!UUID_RE.test(id)) return c.json({ error: "Transport not found." }, 404);
+    const db: Db = c.var.db;
+    const tenantId = c.var.tenant!.id;
+    const current = await storeFor(db).apiSettings.findActiveTransport({ tenantId, id: id.toLowerCase() });
+    if (!current) return c.json({ error: "Transport not found." }, 404);
+    if (current.kind !== "resend") return c.json({ error: "Only Resend transports have a delivery webhook." }, 400);
+    const key = encryptionKey(c);
+    if (!key.ok) return key.response;
+    const stored = readResendCredentials(current.config, key.key);
+    if (!stored) return c.json({ error: "The stored Resend credentials cannot be read. Save the API key again." }, 422);
+
+    const registered = await autoRegister(baseUrl(), tenantId, { apiKey: stored.apiKey });
+    if (registered.error) {
+      return c.json({ transport: await present(db, tenantId, current, registered.error) });
+    }
+    const updated = await storeFor(db).apiSettings.updateTransport({
+      tenantId,
+      id: current.id,
+      patch: { encryptedConfig: encrypt(JSON.stringify(registered.creds), key.key) },
+    });
+    if (!updated) return c.json({ error: "Transport not found." }, 404);
+    return c.json({ transport: await present(db, tenantId, updated) });
   });
 
   r.delete("/transports/:id", "owner", allowInstanceKey("transports:write"), async (c) => {
@@ -454,6 +635,23 @@ export function registerTransportRoutes(r: RoleRouter): void {
     const setup = await loadTransportSetup(db, tenantId);
     const target = setup.active.find((t) => t.id === id.toLowerCase());
     if (!target) return c.json({ error: "Transport not found." }, 404);
+
+    // Delete the Resend webhook Claros registered for it, unless another
+    // active transport of this product still uses the same webhook.
+    const key = envEncryptionKey();
+    if (target.kind === "resend" && key) {
+      const full = await storeFor(db).apiSettings.findActiveTransport({ tenantId, id: target.id });
+      const creds = full ? readResendCredentials(full.config, key) : null;
+      if (creds?.webhookId) {
+        let shared = false;
+        for (const other of setup.active) {
+          if (other.id === target.id || other.kind !== "resend") continue;
+          const o = await storeFor(db).apiSettings.findActiveTransport({ tenantId, id: other.id });
+          if (o && readResendCredentials(o.config, key)?.webhookId === creds.webhookId) shared = true;
+        }
+        if (!shared) await deleteResendWebhook(creds.apiKey, creds.webhookId);
+      }
+    }
 
     await storeFor(db).apiSettings.deactivateTransport({ tenantId, id: target.id });
 

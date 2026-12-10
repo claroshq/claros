@@ -37,6 +37,18 @@ export function pgApiResendWebhook(db: PgDb): ApiResendWebhookQueries {
       return rows.rows[0]?.config ?? null;
     },
 
+    async findActiveResendConfigs(tenantId) {
+      const rows = await db.execute<TransportConfigSecretRow>(sql`
+        SELECT config::text AS config
+        FROM transport_configs
+        WHERE tenant_id = ${tenantId}::uuid
+          AND provider = 'resend'
+          AND is_active = true
+        ORDER BY created_at ASC, id ASC
+      `);
+      return rows.rows.map((r) => r.config).filter((c): c is string => c != null);
+    },
+
     async setTerminalFeedback({ messageId, feedback, events }) {
       // Terminal states override anything except another terminal.
       // Guard: WHERE feedback NOT IN ('bounced', 'complained') OR feedback IS NULL

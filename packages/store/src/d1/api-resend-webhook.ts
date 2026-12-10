@@ -71,6 +71,24 @@ export function d1ApiResendWebhook(db: D1Db): ApiResendWebhookQueries {
       return raw;
     },
 
+    async findActiveResendConfigs(tenantId) {
+      const id = canonicalUuid(tenantId);
+      const rows = await db.all<{ config: string }>(sql`
+        SELECT config FROM transport_configs
+        WHERE tenant_id = ${id} AND provider = 'resend' AND is_active = 1
+        ORDER BY created_at ASC, id ASC
+      `);
+      return rows.filter((r) => r.config != null).map((r) => {
+        try {
+          const parsed: unknown = JSON.parse(r.config);
+          if (typeof parsed === "string") return parsed;
+        } catch {
+          // not JSON: the text as stored
+        }
+        return r.config;
+      });
+    },
+
     async setTerminalFeedback({ messageId, feedback, events }) {
       const update = db
         .update(lifecycleMessages)

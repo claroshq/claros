@@ -25,6 +25,11 @@ export interface ApiResendWebhookQueries {
    */
   findActiveResendConfig(tenantId: string): Promise<string | null>;
   /**
+   * Encrypted configs (as text) of all the tenant's active Resend transports,
+   * oldest first. Throws when tenantId is not a valid UUID.
+   */
+  findActiveResendConfigs(tenantId: string): Promise<string[]>;
+  /**
    * Set a terminal feedback value (bounced / complained) with one CAS update:
    * applies unless the message is already bounced or complained. True if updated.
    */

@@ -235,9 +235,9 @@ const testEmailBodySchema = z.object({
 // Routes
 // ---------------------------------------------------------------------------
 
-export default function settingsRoutes() {
+export default function settingsRoutes(opts: { baseUrl?: string } = {}) {
   const r = new RoleRouter();
-  registerTransportRoutes(r);
+  registerTransportRoutes(r, opts);
   registerEmbeddingRoutes(r);
   // -------------------------------------------------------------------------
   // PUT /v1/settings/transport

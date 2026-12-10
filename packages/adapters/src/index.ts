@@ -30,6 +30,13 @@ export {
 } from "./resend.js";
 
 export {
+  ensureResendWebhook,
+  deleteResendWebhook,
+  RESEND_WEBHOOK_EVENTS,
+  type ResendWebhookResult,
+} from "./resend-webhooks.js";
+
+export {
   SmtpTransportAdapter,
   type SmtpAdapterConfig,
 } from "./smtp.js";

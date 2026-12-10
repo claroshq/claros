@@ -132,57 +132,54 @@ interface TransportCredentials {
 }
 
 /**
- * Load the webhook signing secret for the given tenant from their active
- * Resend transport configuration.
+ * Load the webhook signing secrets of the tenant's active Resend transports
+ * (oldest first). A product may have several Resend transports, each with its
+ * own webhook; an event is accepted when it verifies against any of them.
  *
- * Returns the secret string (e.g. "whsec_...") if found, or null if:
- *   - The tenant UUID does not exist (no rows for that tenant)
- *   - The tenant has no active transport configuration
- *   - The provider is not 'resend'
- *   - The decrypted config has no webhookSecret field
+ * Returns an empty list when:
+ *   - The tenant UUID does not exist or is malformed
+ *   - The tenant has no active Resend transport
+ *   - No config has a webhookSecret field
  *   - ENCRYPTION_KEY is not set or decryption fails
  *
- * In all null cases the caller returns the same generic 400 - the caller
- * must not distinguish between these cases to avoid being an oracle.
+ * In all those cases the caller returns the same generic 400 - the caller
+ * must not distinguish between them to avoid being an oracle.
  */
-async function loadTenantWebhookSecret(
+async function loadTenantWebhookSecrets(
   db: Db,
   tenantId: string,
-): Promise<string | null> {
+): Promise<string[]> {
   const encryptionKeyEnv = process.env.ENCRYPTION_KEY;
-  if (!encryptionKeyEnv) {
-    return null;
-  }
+  if (!encryptionKeyEnv) return [];
 
   let key: Buffer;
   try {
     key = parseEncryptionKey(encryptionKeyEnv);
   } catch {
-    return null;
+    return [];
   }
 
-  let config: string | null;
+  let configs: string[];
   try {
-    config = await storeFor(db).apiResendWebhook.findActiveResendConfig(tenantId);
+    configs = await storeFor(db).apiResendWebhook.findActiveResendConfigs(tenantId);
   } catch {
     // UUID cast will throw if tenantId is not a valid UUID format.
     // Treat the same as "not found" - same 400 response.
-    return null;
+    return [];
   }
 
-  if (config === null) {
-    return null;
+  const secrets: string[] = [];
+  for (const config of configs) {
+    try {
+      const credentials = JSON.parse(decrypt(config, key)) as TransportCredentials;
+      if (credentials.webhookSecret && !secrets.includes(credentials.webhookSecret)) {
+        secrets.push(credentials.webhookSecret);
+      }
+    } catch {
+      // unreadable config: skip it
+    }
   }
-
-  let credentials: TransportCredentials;
-  try {
-    const decrypted = decrypt(config, key);
-    credentials = JSON.parse(decrypted) as TransportCredentials;
-  } catch {
-    return null;
-  }
-
-  return credentials.webhookSecret ?? null;
+  return secrets;
 }
 
 // ---------------------------------------------------------------------------
@@ -588,17 +585,17 @@ export default function resendWebhookRoutes() {
     // verification, but the tenant is carried in the path (not the body),
     // so we can load it here without touching the body first.
     //
-    // loadTenantWebhookSecret returns null for all failure modes:
+    // loadTenantWebhookSecrets returns an empty list for all failure modes:
     //   - unknown tenant UUID
     //   - invalid UUID format
     //   - no active resend transport_config
     //   - transport_config has no webhookSecret field
     //   - ENCRYPTION_KEY not set or decryption error
     //
-    // All null cases return the same generic 400, preventing the path from
+    // All those cases return the same generic 400, preventing the path from
     // being used as an oracle for which tenant IDs exist.
-    const webhookSecret = await loadTenantWebhookSecret(db, tenantId);
-    if (!webhookSecret) {
+    const webhookSecrets = await loadTenantWebhookSecrets(db, tenantId);
+    if (webhookSecrets.length === 0) {
       // Respond identically to a signature mismatch - no information about why.
       return c.json({ error: "Invalid webhook signature." }, 400);
     }
@@ -608,14 +605,10 @@ export default function resendWebhookRoutes() {
     const svixTimestamp = c.req.header("svix-timestamp");
     const svixSignature = c.req.header("svix-signature");
 
-    // Step 3: Verify signature against the tenant's secret (before JSON.parse)
-    const verification = verifyResendWebhookSignature(
-      rawBody,
-      svixId,
-      svixTimestamp,
-      svixSignature,
-      webhookSecret,
-    );
+    // Step 3: Verify signature against the tenant's secrets (before JSON.parse)
+    const verification = webhookSecrets
+      .map((secret) => verifyResendWebhookSignature(rawBody, svixId, svixTimestamp, svixSignature, secret))
+      .find((v) => v.ok) ?? { ok: false };
 
     // Failures from here on are counted for the product's alert (G25): its
     // secret exists, so the path names a real, configured product.
