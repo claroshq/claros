@@ -6,6 +6,8 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-10
+
 ### Added
 
 - Dashboard, Integrate: **Connect your app** asks one question, whether events come from your server or a web page. It then creates the matching key and shows it once inside ready code: Node and curl with a secret key, or the browser snippet with a publishable key limited to your site's origin. Before, you had to pick between three bare key buttons and paste the key into the code yourself. "Send a test event" is one button, and reuses the secret key just created.
@@ -620,7 +622,8 @@ See the [GitHub Release](https://github.com/claroshq/claros/releases/tag/v0.6.0)
 
 Earlier releases (v0.0.1 to v0.5.2) are listed on the [releases page](https://github.com/claroshq/claros/releases) and as tags.
 
-[Unreleased]: https://github.com/claroshq/claros/compare/v0.20.1...HEAD
+[Unreleased]: https://github.com/claroshq/claros/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/claroshq/claros/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/claroshq/claros/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/claroshq/claros/compare/v0.19.6...v0.20.0
 [0.19.6]: https://github.com/claroshq/claros/compare/v0.19.5...v0.19.6
