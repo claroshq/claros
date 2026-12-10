@@ -22,6 +22,8 @@ import type { ContactAudience } from "@claros/core";
 /** Message counts by outcome. */
 export type SendingCounts = {
   sent: number;
+  /** Messages the transport provider reported as delivered (a `delivered` message event). */
+  delivered: number;
   opened: number;
   clicked: number;
   bounced: number;

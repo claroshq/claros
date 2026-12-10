@@ -1778,6 +1778,8 @@ export interface LifecycleAnalytics {
 
 export interface SendingTotals {
   sent: number;
+  /** Messages the transport provider reported as delivered. */
+  delivered: number;
   opened: number;
   clicked: number;
   bounced: number;

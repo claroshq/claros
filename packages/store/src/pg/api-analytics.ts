@@ -125,6 +125,10 @@ export function pgApiAnalytics(db: PgDb): ApiAnalyticsQueries {
       const totalsRows = (
         await db.execute<SendingCounts>(sql`
           SELECT count(*) FILTER (WHERE sent_at IS NOT NULL)::int AS sent,
+                 count(*) FILTER (WHERE EXISTS (
+                   SELECT 1 FROM message_events e
+                   WHERE e.tenant_id = ${tenantId} AND e.message_id = lifecycle_messages.id AND e.event_type = 'delivered'
+                 ))::int AS delivered,
                  count(*) FILTER (WHERE feedback IN ('opened', 'clicked'))::int AS opened,
                  count(*) FILTER (WHERE feedback = 'clicked')::int AS clicked,
                  count(*) FILTER (WHERE feedback = 'bounced')::int AS bounced,
@@ -144,6 +148,10 @@ export function pgApiAnalytics(db: PgDb): ApiAnalyticsQueries {
         await db.execute<SendingCounts & { flow_id: string; flow_name: string }>(sql`
           SELECT m.flow_id, f.name AS flow_name,
                  count(*) FILTER (WHERE m.sent_at IS NOT NULL)::int AS sent,
+                 count(*) FILTER (WHERE EXISTS (
+                   SELECT 1 FROM message_events e
+                   WHERE e.tenant_id = ${tenantId} AND e.message_id = m.id AND e.event_type = 'delivered'
+                 ))::int AS delivered,
                  count(*) FILTER (WHERE m.feedback IN ('opened', 'clicked'))::int AS opened,
                  count(*) FILTER (WHERE m.feedback = 'clicked')::int AS clicked,
                  count(*) FILTER (WHERE m.feedback = 'bounced')::int AS bounced,
