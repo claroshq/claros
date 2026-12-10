@@ -49,6 +49,7 @@ import TopicsSettings from "./pages/settings/TopicsSettings.js";
 import HealthSettings from "./pages/settings/HealthSettings.js";
 import WebhooksSettings from "./pages/settings/WebhooksSettings.js";
 import ConfigSettings from "./pages/settings/ConfigSettings.js";
+import ApiKeysSettings from "./pages/settings/ApiKeysSettings.js";
 import NotFoundPage from "./pages/NotFoundPage.js";
 import IntegratePage from "./pages/IntegratePage.js";
 import ConnectAiPage from "./pages/connect-ai/ConnectAiPage.js";
@@ -136,6 +137,7 @@ export default function App() {
           <Route path="postal" element={<PostalSettings />} />
           <Route path="products" element={<ProductsSettings />} />
           <Route path="health" element={<HealthSettings />} />
+          <Route path="api-keys" element={<ApiKeysSettings />} />
           <Route path="webhooks" element={<WebhooksSettings />} />
           <Route path="config" element={<ConfigSettings />} />
         </Route>

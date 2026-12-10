@@ -19,8 +19,10 @@ lifecycle events, not web analytics.
 
 ## Keys
 
-Two kinds write events, created in the dashboard under **Integrate** (or via
-the API, below):
+Two kinds write events. On **Integrate**, **Connect your app** asks where
+events come from (your server or a web page), creates the matching key and
+shows it once inside ready code. **Settings**, **API keys** lists every key,
+explains each kind and creates any of them. Or use the API, below:
 
 - **Publishable** (`clr_pk_...`): safe to paste into a web page. It can write
   events and nothing else - there is no key-authenticated read endpoint at
@@ -85,7 +87,8 @@ Properties worth knowing:
 
 ### Origin allowlist (optional)
 
-On the Integrate screen, each publishable key can list allowed origins (one
+A publishable key made by **Connect your app** allows only the site you
+entered. In Settings, API keys, each publishable key can list allowed origins (one
 per line, e.g. `https://app.example.com`). Browsers on other origins get 403
 with no CORS headers, so the request fails closed. Leave the list empty to
 allow any origin - still safe in the write-only sense; the allowlist is

@@ -8,6 +8,9 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ### Added
 
+- Dashboard, Integrate: **Connect your app** asks one question, whether events come from your server or a web page. It then creates the matching key and shows it once inside ready code: Node and curl with a secret key, or the browser snippet with a publishable key limited to your site's origin. Before, you had to pick between three bare key buttons and paste the key into the code yourself. "Send a test event" is one button, and reuses the secret key just created.
+- Dashboard, **Settings, API keys**: the keys table moved here from Integrate. Each kind (secret, publishable, admin) has a line saying where it goes and what it can do, next to its create button.
+
 - Resend transports set up their delivery webhook themselves. Adding a Resend transport with a Full access API key creates the webhook (`BASE_URL/webhooks/resend/<product id>`) in your Resend account, or reuses one already pointing there, and stores its signing secret. Before, you had to guess the URL and paste the secret into a field with no explanation. With a Sending access key the transport is still saved and its card shows the URL, the events and a field for the secret. Transport responses carry `webhook { url, events, status }`; `POST /v1/settings/transports/:id/webhook/register` retries the setup, and removing a transport deletes the webhook Claros made.
 
 ### Fixed

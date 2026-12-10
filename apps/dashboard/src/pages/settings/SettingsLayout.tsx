@@ -22,6 +22,7 @@ import {
   Webhook,
   FileJson,
   type LucideIcon,
+  KeyRound,
 } from "lucide-react";
 import { PageHeader } from "../../components/page-header.js";
 import { useSetupState } from "../../settings.js";
@@ -77,6 +78,7 @@ export default function SettingsLayout() {
     {
       label: "Integration",
       items: [
+        { to: "/settings/api-keys", label: "API keys", icon: KeyRound },
         { to: "/settings/webhooks", label: "Webhooks", icon: Webhook },
         { to: "/settings/config", label: "Config as code", icon: FileJson },
       ],

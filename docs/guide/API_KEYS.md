@@ -17,7 +17,7 @@ Keys created before these prefixes existed (`cl_pub_`, `cl_live_`) keep working 
 
 An admin key lets your backend, CI or a script manage one product without a dashboard session: apply configuration, add and remove suppressions, work the approval queue, read and erase contacts. The same key connects an MCP client such as Claude Code to the product's approval queue (v0.9.0, see [MCP server](MCP.md)).
 
-- Only product owners create, change and revoke admin keys (dashboard: **Integrate**, **Admin key**; API: `POST /v1/ingestion/keys` with `{"kind": "admin", "scopes": [...]}`).
+- Only product owners create, change and revoke admin keys (dashboard: **Settings**, **API keys**, **Admin key**; API: `POST /v1/ingestion/keys` with `{"kind": "admin", "scopes": [...]}`).
 - A request acts on the key's product only. The `X-Claros-Product` header and `?product=` are ignored.
 - Ingestion keys never authenticate management routes (401), and admin keys never authenticate ingestion (401).
 - Writes to an archived product answer `409`, as for dashboard sessions.
