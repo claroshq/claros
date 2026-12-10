@@ -119,6 +119,10 @@ export function d1ApiAnalytics(db: D1Db): ApiAnalyticsQueries {
     async sendingTotals({ tenantId, days }) {
       const rows = await db.all<SendingCounts>(sql`
         SELECT count(CASE WHEN sent_at IS NOT NULL THEN 1 END) AS sent,
+               count(CASE WHEN EXISTS (
+                 SELECT 1 FROM message_events e
+                 WHERE e.tenant_id = ${tenantId} AND e.message_id = lifecycle_messages.id AND e.event_type = 'delivered'
+               ) THEN 1 END) AS delivered,
                count(CASE WHEN feedback IN ('opened', 'clicked') THEN 1 END) AS opened,
                count(CASE WHEN feedback = 'clicked' THEN 1 END) AS clicked,
                count(CASE WHEN feedback = 'bounced' THEN 1 END) AS bounced,
@@ -136,6 +140,10 @@ export function d1ApiAnalytics(db: D1Db): ApiAnalyticsQueries {
       return db.all(sql`
         SELECT m.flow_id, f.name AS flow_name,
                count(CASE WHEN m.sent_at IS NOT NULL THEN 1 END) AS sent,
+               count(CASE WHEN EXISTS (
+                 SELECT 1 FROM message_events e
+                 WHERE e.tenant_id = ${tenantId} AND e.message_id = m.id AND e.event_type = 'delivered'
+               ) THEN 1 END) AS delivered,
                count(CASE WHEN m.feedback IN ('opened', 'clicked') THEN 1 END) AS opened,
                count(CASE WHEN m.feedback = 'clicked' THEN 1 END) AS clicked,
                count(CASE WHEN m.feedback = 'bounced' THEN 1 END) AS bounced,

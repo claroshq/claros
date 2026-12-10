@@ -8,7 +8,12 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ### Added
 
+- Analytics counts delivered mail. `GET /v1/analytics/sending` returns `delivered` in `totals` and in each `per_flow` row: messages your provider reported as delivered through its webhook, each counted once. The Sent card shows it ("3 delivered, last 30 days") and Per flow has a Delivered column. Before, delivery events were stored and shown on the message, but Analytics never counted them, so a product with a working webhook and no open tracking looked as if nothing came back.
 - Products have their own colors. A new product gets a color no other product uses (while the seven colors last), so two products no longer share the same dot in the product switcher. Settings, Products has a color picker on each row. The color is stored in the product's settings (`product_hue`); `GET /v1/products` returns `hue` and `PATCH /v1/products/:slug { hue }` changes it. Products created before this keep their current color until you change it.
+
+### Fixed
+
+- Analytics, Opens and clicks per day: with no opens or clicks the card said "No delivery events recorded yet", even when deliveries were coming in. It now says no opens or clicks were reported, and when deliveries are, that the webhook works and tracking has to be turned on for the sending domain.
 
 ## [0.21.0] - 2026-12-10
 

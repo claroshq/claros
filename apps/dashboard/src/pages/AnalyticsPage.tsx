@@ -243,7 +243,7 @@ export default function AnalyticsPage() {
                   <StatCard
                     label="Sent"
                     value={String(t.sent)}
-                    sub={`last ${days} days`}
+                    sub={t.delivered > 0 ? `${t.delivered} delivered, last ${days} days` : `last ${days} days`}
                     delta={sentDelta}
                     spark={sentSpark}
                     sparkLabel={`Messages sent per day over the last ${days} days`}
@@ -364,9 +364,9 @@ export default function AnalyticsPage() {
               </h2>
               <div className="mt-4 rounded-md border border-dashed border-border-strong px-6 py-10 text-center">
                 <p className="text-body text-muted-foreground">
-                  No delivery events recorded yet. Open and click trends appear
-                  here once your transport provider reports engagement events
-                  via webhooks.
+                  {query.data.totals.delivered > 0
+                    ? `No opens or clicks reported yet. Your provider reports deliveries (${query.data.totals.delivered} in this range), so its webhook works; opens and clicks need tracking turned on for the sending domain, in Resend under Domains.`
+                    : "No opens or clicks reported yet. They appear here once your email provider reports them through its webhook, with open and click tracking turned on for the sending domain."}
                 </p>
               </div>
             </section>
@@ -391,6 +391,7 @@ export default function AnalyticsPage() {
                   <TableRow className="hover:bg-transparent">
                     <TableHead>Flow</TableHead>
                     <TableHead className="text-right">Sent</TableHead>
+                    <TableHead className="text-right">Delivered</TableHead>
                     <TableHead className="text-right">Opened</TableHead>
                     <TableHead className="text-right">Clicked</TableHead>
                     <TableHead className="text-right">Bounced</TableHead>
@@ -411,6 +412,9 @@ export default function AnalyticsPage() {
                       </TableCell>
                       <TableCell className="text-right font-mono text-small text-foreground">
                         {f.sent}
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-small text-muted-foreground">
+                        {f.delivered}
                       </TableCell>
                       <TableCell className="text-right font-mono text-small text-muted-foreground">
                         {f.opened}{" "}

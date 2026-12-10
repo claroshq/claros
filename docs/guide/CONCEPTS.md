@@ -151,7 +151,8 @@ Verify it works by firing the trigger at yourself, exactly like steps 9-11 of [Q
 
 1. Add your Resend transport in Settings → Transport with a **Full access** API key. Claros creates its webhook in your Resend account and stores the signing secret; the transport card shows "Delivery events: connected". `BASE_URL` must be the public address of the install.
 2. With a **Sending access** key, the card shows the webhook URL (`https://<your-host>/webhooks/resend/<tenantId>`) and the events to pick. Create the webhook in the Resend dashboard, then paste its signing secret into the card. Or switch to a Full access key and click "Set up automatically".
-3. Opens, clicks, bounces, and complaints now appear on messages and contacts. Permanent bounces and complaints also add the address to your suppression list automatically.
+3. Turn on tracking in Resend: Domains, your sending domain, Configuration, **Open tracking** and **Click tracking**. Resend reports deliveries, bounces and complaints without it, but no opens or clicks. Until then Analytics shows sent and delivered counts only.
+4. Opens, clicks, bounces, and complaints now appear on messages and contacts. Permanent bounces and complaints also add the address to your suppression list automatically.
 
 SMTP transports have no feedback channel; there is nothing to configure.
 

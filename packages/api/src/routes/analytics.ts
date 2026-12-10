@@ -171,7 +171,9 @@ export default function analyticsRoutes() {
   /**
    * GET /v1/analytics/sending?days=<1..90>
    *
-   * Sends are counted on sent_at IS NOT NULL. Engagement totals come from
+   * Sends are counted on sent_at IS NOT NULL. delivered counts messages with
+   * at least one 'delivered' message event (reported by the provider's
+   * webhook; a repeated report counts the message once). Engagement totals come from
    * the advance-only feedback column: opened counts opened-or-better
    * ('opened', 'clicked'), clicked counts 'clicked', bounced counts
    * 'bounced', complained counts 'complained'. suppressed and failed are
@@ -182,8 +184,8 @@ export default function analyticsRoutes() {
     *   range_days: number,
     *   days: [{ day, sent }],
     *   engagement_days: [{ day, opens, clicks, bounces }],
-    *   totals: { sent, opened, clicked, bounced, complained, suppressed, failed },
-    *   per_flow: [{ flow_id, flow_name, sent, opened, clicked, bounced,
+    *   totals: { sent, delivered, opened, clicked, bounced, complained, suppressed, failed },
+    *   per_flow: [{ flow_id, flow_name, sent, delivered, opened, clicked, bounced,
     *                complained, suppressed, failed }]
     * }
    */
@@ -218,6 +220,7 @@ export default function analyticsRoutes() {
       engagement_since: engagementSince,
       totals: totals ?? {
         sent: 0,
+        delivered: 0,
         opened: 0,
         clicked: 0,
         bounced: 0,

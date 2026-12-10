@@ -55,7 +55,11 @@ const MESSAGE_EVENTS: MEv[] = [
   { msg: 1, type: "opened", ago: 1 * D },
   { msg: 1, type: "clicked", ago: 1 * D - 1 * H },
   { msg: 2, type: "bounced", ago: 3 * D - 1 * H },
-  { msg: 2, type: "delivered", ago: 3 * D - 2 * H }, // not counted
+  { msg: 2, type: "delivered", ago: 3 * D - 2 * H }, // delivered, then bounced back later
+  { msg: 0, type: "delivered", ago: 1 * D - 1 * H },
+  { msg: 0, type: "delivered", ago: 1 * D - 1 * H + 60_000 }, // a second report counts the message once
+  { msg: 3, type: "delivered", ago: 3 * D + 1 * H },
+  { msg: 6, type: "delivered", ago: 40 * D }, // message created outside the window
   { msg: 0, type: "opened", ago: 7 * D },
   { msg: 7, type: "opened", ago: 50 * D }, // outside the window, earliest event
 ];
@@ -282,6 +286,7 @@ for (const factory of testBackends()) {
     it("sendingTotals counts outcomes of messages created in the window", async () => {
       expect(await b.store.apiAnalytics.sendingTotals({ tenantId: f.tenantId, days: WINDOW })).toEqual({
         sent: 4,
+        delivered: 3,
         opened: 2,
         clicked: 1,
         bounced: 1,
@@ -292,6 +297,7 @@ for (const factory of testBackends()) {
       const empty = await b.newTenant();
       expect(await b.store.apiAnalytics.sendingTotals({ tenantId: empty, days: WINDOW })).toEqual({
         sent: 0,
+        delivered: 0,
         opened: 0,
         clicked: 0,
         bounced: 0,
@@ -307,6 +313,7 @@ for (const factory of testBackends()) {
           flow_id: f.flowIds.A,
           flow_name: "Flow A",
           sent: 3,
+          delivered: 2,
           opened: 2,
           clicked: 1,
           bounced: 1,
@@ -318,6 +325,7 @@ for (const factory of testBackends()) {
           flow_id: f.flowIds.B,
           flow_name: "Flow B",
           sent: 1,
+          delivered: 1,
           opened: 0,
           clicked: 0,
           bounced: 0,
