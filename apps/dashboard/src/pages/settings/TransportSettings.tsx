@@ -210,7 +210,7 @@ function TransportCard({ transport: t, effective }: { transport: TransportItem; 
  * it could not (a Sending access key), this shows the URL and events to add
  * in Resend and takes the signing secret.
  */
-function DeliveryEvents({ transport: t }: { transport: TransportItem }) {
+export function DeliveryEvents({ transport: t }: { transport: TransportItem }) {
   const w = t.webhook!;
   const register = useRegisterTransportWebhook();
   const update = useUpdateTransport();
@@ -324,7 +324,7 @@ function DeliveryEvents({ transport: t }: { transport: TransportItem }) {
  * stored credentials are kept; filled in, they replace the stored ones as a
  * whole (the API never returns them, so there is nothing to merge with).
  */
-function TransportForm({
+export function TransportForm({
   transport,
   canCancel,
   onDone,

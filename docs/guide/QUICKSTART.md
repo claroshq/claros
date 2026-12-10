@@ -62,20 +62,23 @@ Running the command again is safe; it changes only what is missing. Lost the cla
 
 ## 2. Claim your account
 
-Open the claim URL in a browser. Enter your email. You are now the owner and the instance admin, signed in, and looking at the dashboard Home page.
+Open the claim URL in a browser. Enter your email. You are now the owner and the instance admin, signed in, and looking at **Getting started**.
 
 ## 3. Finish setup (all in the browser)
 
-Home shows a checklist. Complete it in any order:
+A new install opens on **Getting started** (`/setup`, also in the sidebar under Setup). Each step has its form on the page, so you never leave it:
 
-1. **Transport** (Settings, Transport): connect Resend or SMTP so email can leave. Cloudflare Email Service is available too, for transactional mail only; see [TRANSPORTS.md](./TRANSPORTS.md).
-2. **Postal address** (Settings, Postal): required by law in every email footer
-3. **Active flow**: click "Install library flow" on the Home checklist, then activate it in Flows
-4. **Send a test event**: on Integrate, click "Create a key and send a test event"
+1. **Choose how email leaves**: connect Resend or SMTP. Cloudflare Email Service is available too, for transactional mail only; see [TRANSPORTS.md](./TRANSPORTS.md). With a Resend Full access key, Claros adds its delivery webhook in Resend itself. Then send yourself a test email.
+2. **Add your postal address**: required by law in every email footer.
+3. **Turn on the welcome emails**: "Install and turn on" adds the ready welcome flow, three pre-written emails started by a `signed_up` event, and activates it.
+4. **Connect your app**: pick **My server** or **A web page**. Claros creates the matching key and shows it once inside ready code.
+5. **Send the first event**: "Send test event" posts a real `signed_up` event for your own address, or the step turns done when your app sends its first event.
+
+An LLM provider is listed as optional and does not count toward the steps. "Skip for now" takes you to Home, which shows how many steps are left until you finish.
 
 ## 4. Track your first event
 
-The Integrate panel sends a real event through the public API. To send one from your terminal instead, pick **My server** under **Connect your app** on Integrate: it creates a secret key (`clr_sk_...`) and shows these calls with the key filled in. Or post to your instance yourself:
+The test event in step 5 goes through the public API. To send one from your terminal instead, pick **My server** under **Connect your app**: it creates a secret key (`clr_sk_...`) and shows these calls with the key filled in. Or post to your instance yourself:
 
 ```bash
 curl -X POST https://claros.example.com/v1/identify \
@@ -89,7 +92,7 @@ curl -X POST https://claros.example.com/v1/track \
   -d '{"userId": "user_123", "event": "signed_up"}'
 ```
 
-Use `http://localhost:3000` as the host on a local Docker install. Integrate shows "Latest event received" once the event lands; shortly after, the welcome email arrives in your inbox. That is the full path.
+Use `http://localhost:3000` as the host on a local Docker install. Getting started marks the event received once it lands; shortly after, the welcome email arrives in your inbox. That is the full path.
 
 ## 5. Add a second product
 
