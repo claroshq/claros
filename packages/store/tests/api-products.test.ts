@@ -61,7 +61,7 @@ for (const factory of testBackends()) {
       const mine = new Set(ids);
       const rows = (await b.store.apiProducts.listAll()).filter((r) => mine.has(r.id));
       expect(rows.map((r) => r.id)).toEqual([ids[3], ids[2], ids[1], ids[0]]);
-      expect(Object.keys(rows[0]!).sort()).toEqual(["archivedAt", "createdAt", "id", "locale", "logoUrl", "name", "publicHost", "slug"]);
+      expect(Object.keys(rows[0]!).sort()).toEqual(["archivedAt", "createdAt", "hue", "id", "locale", "logoUrl", "name", "publicHost", "slug"]);
     });
 
     it("listAll and listForUser: logoUrl is settings.brand.logo_url when it is a non-empty string, else null", async () => {
@@ -87,13 +87,37 @@ for (const factory of testBackends()) {
       );
     });
 
+    it("setHue stores settings.product_hue, keeps other settings, clears with null; hue reads it", async () => {
+      const sa = slug("hu-a");
+      const sb = slug("hu-b");
+      const t = await addTenant(b, { slug: sa, settings: { brand: { brand_name: "A" } } });
+      const bare = await addTenant(b, { slug: sb });
+      const hueOf = async (id: string) => (await b.store.apiProducts.listAll()).find((r) => r.id === id)!.hue;
+      expect(await hueOf(t.id)).toBeNull();
+
+      expect((await b.store.apiProducts.setHue({ slug: sa, hue: 140 }))?.hue).toBe(140);
+      expect((await b.store.apiProducts.setHue({ slug: sb, hue: 225 }))?.hue).toBe(225);
+      expect(await hueOf(t.id)).toBe(140);
+      expect(await hueOf(bare.id)).toBe(225);
+      const [row] = await b.db.select({ settings: b.schema.tenants.settings }).from(b.schema.tenants).where(eq(b.schema.tenants.id, t.id));
+      const settings = typeof row!.settings === "string" ? JSON.parse(row!.settings) : row!.settings;
+      expect(settings).toMatchObject({ brand: { brand_name: "A" }, product_hue: 140 });
+
+      const u = await addUser(b, t.id, { role: "owner" });
+      expect((await b.store.apiProducts.listForUser({ userId: u })).find((r) => r.id === t.id)!.hue).toBe(140);
+
+      expect((await b.store.apiProducts.setHue({ slug: sa, hue: null }))?.hue).toBeNull();
+      expect(await hueOf(t.id)).toBeNull();
+      expect(await b.store.apiProducts.setHue({ slug: slug("hu-none"), hue: 140 })).toBeNull();
+    });
+
     it("create inserts the product and the creator's owner membership; a taken slug is null", async () => {
       const home = await b.newTenant();
       const u = await addUser(b, home);
       const s = slug("new");
       const p = await b.store.apiProducts.create({ name: "New", slug: s, locale: "de", ownerUserId: u });
       expect(p).toEqual({
-        id: expect.any(String), slug: s, name: "New", locale: "de", publicHost: null, archivedAt: null, createdAt: expect.any(Date),
+        id: expect.any(String), slug: s, name: "New", locale: "de", publicHost: null, archivedAt: null, createdAt: expect.any(Date), hue: null,
       });
       const m = await b.db
         .select({ role: b.schema.memberships.role })

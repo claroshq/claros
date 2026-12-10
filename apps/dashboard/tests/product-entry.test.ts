@@ -13,6 +13,7 @@ import {
   switcherProducts,
   type EntryInput,
 } from "../src/product-entry.js";
+import { PRODUCT_HUES as CORE_PRODUCT_HUES } from "../../../packages/core/src/product-hues.js";
 
 function product(slug: string, opts: { archived?: boolean; role?: string } = {}): ProductSummary {
   return {
@@ -172,15 +173,20 @@ describe("switcherProducts", () => {
 });
 
 describe("productHue", () => {
-  it("is stable per id and always a listed hue", () => {
-    expect(productHue("abc")).toBe(productHue("abc"));
-    for (const id of ["a", "b", "tenant-1", "0f8e2c", ""]) {
-      expect(PRODUCT_HUES).toContain(productHue(id));
-    }
+  it("uses the hue the API gives", () => {
+    expect(productHue({ id: "abc", hue: 140 })).toBe(140);
   });
 
-  it("spreads ids across hues", () => {
-    const hues = new Set(Array.from({ length: 50 }, (_, i) => productHue(`id-${i}`)));
+  it("falls back to a stable listed hue from the id", () => {
+    expect(productHue({ id: "abc" })).toBe(productHue({ id: "abc", hue: null }));
+    for (const id of ["a", "b", "tenant-1", "0f8e2c", ""]) {
+      expect(PRODUCT_HUES).toContain(productHue({ id }));
+    }
+    const hues = new Set(Array.from({ length: 50 }, (_, i) => productHue({ id: `id-${i}` })));
     expect(hues.size).toBeGreaterThan(3);
+  });
+
+  it("has the palette of @claros/core", () => {
+    expect([...PRODUCT_HUES]).toEqual([...CORE_PRODUCT_HUES]);
   });
 });

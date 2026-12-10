@@ -18,6 +18,8 @@ export interface ProductRow {
   publicHost: string | null;
   archivedAt: Date | null;
   createdAt: Date | null;
+  /** settings.product_hue when it is a number, else null (see @claros/core product-hues). */
+  hue: number | null;
 }
 
 /**
@@ -56,6 +58,11 @@ export interface ApiProductsQueries {
     locale?: string | null;
     publicHost?: string | null;
   }): Promise<ProductUpdateResult>;
+  /**
+   * Set settings.product_hue of the product with this slug (null removes it);
+   * other settings keys are kept. Returns the product, or null when it does not exist.
+   */
+  setHue(args: { slug: string; hue: number | null }): Promise<ProductRow | null>;
   /** Set or clear archived_at of the product with this slug; null when it does not exist. */
   setArchived(args: { slug: string; archivedAt: Date | null }): Promise<ProductRow | null>;
 }

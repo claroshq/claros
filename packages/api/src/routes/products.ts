@@ -4,7 +4,7 @@
  * Endpoints:
  *   GET   /v1/products                  products the user can act on (member)
  *   POST  /v1/products                  create a product; the creator becomes its owner (instance admin)
- *   PATCH /v1/products/:slug            update name / locale / public_host (instance admin)
+ *   PATCH /v1/products/:slug            update name / locale / public_host / hue (instance admin)
  *   POST  /v1/products/:slug/archive    archive: reads stay allowed, writes answer 409 (instance admin)
  *   POST  /v1/products/:slug/unarchive  unarchive (instance admin)
  *
@@ -14,8 +14,14 @@
  * The dashboard picks the product a request acts on with the
  * X-Claros-Product header (see http/session.ts). These routes are not
  * product-scoped, so an archived current product does not block them.
+ *
+ * Every product has a color (`hue`, one of PRODUCT_HUES in @claros/core):
+ * the dot beside its name in the dashboard. A new product gets the least
+ * used one, so products differ; PATCH { hue } changes it. A product created
+ * before colors were stored shows the hue derived from its id.
  */
 import { z } from "zod";
+import { PRODUCT_HUES, isProductHue, newProductHue, productHue } from "@claros/core";
 import { storeFor, type ProductRow } from "@claros/store";
 import { createRouter, parseBody } from "../http/router.js";
 import { requireInstanceAdminOrKey } from "../http/admin-auth.js";
@@ -62,6 +68,11 @@ const updateSchema = z
     name: nameSchema.optional(),
     locale: localeSchema.nullable().optional(),
     public_host: hostSchema.nullable().optional(),
+    hue: z
+      .number()
+      .int()
+      .refine(isProductHue, { message: `Must be one of ${PRODUCT_HUES.join(", ")}` })
+      .optional(),
   })
   .strict();
 
@@ -89,6 +100,7 @@ function serializeProduct(p: ProductRow) {
     archived: p.archivedAt !== null,
     archived_at: p.archivedAt?.toISOString() ?? null,
     created_at: p.createdAt?.toISOString() ?? null,
+    hue: productHue(p),
   };
 }
 
@@ -125,6 +137,7 @@ export default function productsRoutes() {
           archived: p.archivedAt !== null,
           public_host: p.publicHost,
           logo_url: p.logoUrl,
+          hue: productHue(p),
         })),
         instance_admin: false,
       });
@@ -142,6 +155,7 @@ export default function productsRoutes() {
         archived: p.archivedAt !== null,
         public_host: p.publicHost,
         logo_url: p.logoUrl,
+        hue: productHue(p),
       })),
       instance_admin: isAdmin,
     });
@@ -157,6 +171,7 @@ export default function productsRoutes() {
     const { name, slug, locale } = parsed.data;
 
     const db: Db = c.var.db;
+    const existing = (await storeFor(db).apiProducts.listAll()).map(productHue);
     const product = await storeFor(db).apiProducts.create({
       name,
       slug,
@@ -166,7 +181,9 @@ export default function productsRoutes() {
     if (!product) {
       return c.json({ error: "A product with this slug already exists." }, 409);
     }
-    return c.json({ product: serializeProduct(product) }, 201);
+    const hue = newProductHue(existing);
+    await storeFor(db).apiProducts.setHue({ slug: product.slug, hue });
+    return c.json({ product: serializeProduct({ ...product, hue }) }, 201);
   });
 
   /**
@@ -186,15 +203,23 @@ export default function productsRoutes() {
   }
 
   /**
-   * PATCH /v1/products/:slug  { name?, locale?, public_host? }
+   * PATCH /v1/products/:slug  { name?, locale?, public_host?, hue? }
    * 409 when the public host is used by another product.
    */
   app.patch("/:slug", body, requireInstanceAdminOrKey("products:write"), async (c) => {
     const parsed = updateSchema.safeParse(c.var.body);
     if (!parsed.success) return validationError(c, parsed.error.issues);
-    const { name, locale, public_host } = parsed.data;
+    const { name, locale, public_host, hue } = parsed.data;
 
     const db: Db = c.var.db;
+    if (hue !== undefined) {
+      const row = await storeFor(db).apiProducts.setHue({ slug: c.req.param("slug")!, hue });
+      if (!row) return c.json({ error: "Product not found." }, 404);
+      // A color change alone is not a config change: config_version stays.
+      if (name === undefined && locale === undefined && public_host === undefined) {
+        return c.json({ product: serializeProduct(row) });
+      }
+    }
     const result = await storeFor(db).apiProducts.update({
       slug: c.req.param("slug")!,
       name,

@@ -10,6 +10,7 @@
  *   - writers keep memberships in sync: invite accept across products,
  *     team role change and removal in a non-home product
  */
+import { PRODUCT_HUES } from "@claros/core";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
@@ -296,6 +297,34 @@ describe("products routes", () => {
     const dup = await send("PATCH", `/v1/products/${slugC}`, adminSession, { public_host: host });
     expect(dup.statusCode).toBe(409);
     expect((await send("PATCH", `/v1/products/nope-${RUN}`, adminSession, { name: "Z" })).statusCode).toBe(404);
+  });
+});
+
+describe("product colors", () => {
+  it("gives a new product a color no other product has while the palette lasts, and PATCH changes it", async () => {
+    const before = JSON.parse((await get("/v1/products", adminSession)).payload).products as Array<{ slug: string; hue: number }>;
+    for (const p of before) expect(PRODUCT_HUES).toContain(p.hue);
+
+    const slug = `p3hue-${RUN}`;
+    const res = await send("POST", "/v1/products", adminSession, { name: "Hue", slug });
+    expect(res.statusCode).toBe(201);
+    const { product } = JSON.parse(res.payload);
+    expect(PRODUCT_HUES).toContain(product.hue);
+    const usedBefore = new Set(before.map((p) => p.hue));
+    if (usedBefore.size < PRODUCT_HUES.length) expect(usedBefore.has(product.hue)).toBe(false);
+
+    const other = PRODUCT_HUES.find((h) => h !== product.hue)!;
+    const patched = await send("PATCH", `/v1/products/${slug}`, adminSession, { hue: other });
+    expect(patched.statusCode).toBe(200);
+    expect(JSON.parse(patched.payload).product.hue).toBe(other);
+
+    // Other settings writes keep the color.
+    expect((await send("PATCH", "/v1/settings/tenant", adminSession, { postal_address: "1 Main St" }, slug)).statusCode).toBe(200);
+    const listed = JSON.parse((await get("/v1/products", adminSession)).payload).products as Array<{ slug: string; hue: number }>;
+    expect(listed.find((p) => p.slug === slug)!.hue).toBe(other);
+
+    expect((await send("PATCH", `/v1/products/${slug}`, adminSession, { hue: 37 })).statusCode).toBe(400);
+    expect((await send("PATCH", `/v1/products/nope-${RUN}`, adminSession, { hue: other })).statusCode).toBe(404);
   });
 });
 

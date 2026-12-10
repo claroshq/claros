@@ -6,6 +6,9 @@ import { memberships, tenants, users } from "@claros/db/schema";
 import type { PgDb } from "./db.js";
 import type { ApiProductsQueries, ProductRow } from "../areas/api-products.js";
 
+/** settings.product_hue when it is a number, else null. */
+const hueColumn = sql<number | null>`CASE WHEN jsonb_typeof(${tenants.settings} -> 'product_hue') = 'number' THEN (${tenants.settings} ->> 'product_hue')::numeric::int END`;
+
 const productColumns = {
   id: tenants.id,
   slug: tenants.slug,
@@ -14,6 +17,7 @@ const productColumns = {
   publicHost: tenants.publicHost,
   archivedAt: tenants.archivedAt,
   createdAt: tenants.createdAt,
+  hue: hueColumn,
 };
 
 /** settings.brand.logo_url when it is a non-empty string, else null. */
@@ -87,6 +91,19 @@ export function pgApiProducts(db: PgDb): ApiProductsQueries {
         }
         throw err;
       }
+    },
+
+    async setHue({ slug, hue }) {
+      const settings =
+        hue === null
+          ? sql`COALESCE(${tenants.settings}, '{}'::jsonb) - 'product_hue'`
+          : sql`jsonb_set(COALESCE(${tenants.settings}, '{}'::jsonb), '{product_hue}', to_jsonb(${hue}::int))`;
+      const [product] = await db
+        .update(tenants)
+        .set({ settings })
+        .where(eq(tenants.slug, slug))
+        .returning(productColumns);
+      return (product as ProductRow | undefined) ?? null;
     },
 
     async setArchived({ slug, archivedAt }) {

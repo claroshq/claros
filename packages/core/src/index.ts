@@ -414,3 +414,5 @@ export { PUBLIC_STRINGS, publicLanguage, publicStrings, type PublicStrings } fro
 export * from "./brand-logo.js";
 export * from "./embeddings.js";
 export { isTransientDbError, retryTransientDb } from "./transient-db.js";
+
+export { PRODUCT_HUES, isProductHue, hashProductHue, productHue, newProductHue } from "./product-hues.js";
