@@ -6,6 +6,8 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-10
+
 ### Added
 
 - Dashboard, Settings > Transports: each transport has an **Edit** button. Name, From, Reply-To and daily limit can be changed in place (an emptied optional field is cleared); the provider stays fixed. Credential fields start empty: left empty, the stored credentials are kept; filled in, they replace the stored ones as a whole (SMTP needs the host and port again). Before, the API had `PATCH /v1/settings/transports/:id` but the dashboard offered only Add and Remove.
@@ -597,7 +599,8 @@ See the [GitHub Release](https://github.com/claroshq/claros/releases/tag/v0.6.0)
 
 Earlier releases (v0.0.1 to v0.5.2) are listed on the [releases page](https://github.com/claroshq/claros/releases) and as tags.
 
-[Unreleased]: https://github.com/claroshq/claros/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/claroshq/claros/compare/v0.20.1...HEAD
+[0.20.1]: https://github.com/claroshq/claros/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/claroshq/claros/compare/v0.19.6...v0.20.0
 [0.19.6]: https://github.com/claroshq/claros/compare/v0.19.5...v0.19.6
 [0.19.5]: https://github.com/claroshq/claros/compare/v0.19.4...v0.19.5
