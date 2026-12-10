@@ -71,11 +71,11 @@ Home shows a checklist. Complete it in any order:
 1. **Transport** (Settings, Transport): connect Resend or SMTP so email can leave. Cloudflare Email Service is available too, for transactional mail only; see [TRANSPORTS.md](./TRANSPORTS.md).
 2. **Postal address** (Settings, Postal): required by law in every email footer
 3. **Active flow**: click "Install library flow" on the Home checklist, then activate it in Flows
-4. **Send a test event**: go to Integrate, create a key, and use the "Send test event" panel
+4. **Send a test event**: on Integrate, click "Create a key and send a test event"
 
 ## 4. Track your first event
 
-The Integrate panel sends a real event through the public API. To send one from your terminal instead, create a secret key (`clr_sk_...`) on the Integrate page and post to your instance:
+The Integrate panel sends a real event through the public API. To send one from your terminal instead, pick **My server** under **Connect your app** on Integrate: it creates a secret key (`clr_sk_...`) and shows these calls with the key filled in. Or post to your instance yourself:
 
 ```bash
 curl -X POST https://claros.example.com/v1/identify \

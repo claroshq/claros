@@ -70,7 +70,7 @@ Four ways, all writing the same entries:
 | `POST /v1/kb/import` or `npx @claroshq/claros kb import` | Keeping the knowledge base in sync from your own system |
 | `POST /v1/kb` | One entry from a script |
 
-The API routes take a dashboard session or an [admin key](API_KEYS.md#admin-keys) with the `kb` scope (a product owner creates one on **Integrate**, **Admin key**).
+The API routes take a dashboard session or an [admin key](API_KEYS.md#admin-keys) with the `kb` scope (a product owner creates one in **Settings**, **API keys**, **Admin key**).
 
 ## Import
 
