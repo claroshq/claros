@@ -129,6 +129,8 @@ export interface DrainCandidate {
   retryCount: number | null;
   /** Topic of the message (copied from the flow at creation); null/absent = no topic. */
   topicId?: string | null;
+  /** A reviewer sent it now (status_reason 'send_now'): the gate skips the frequency cap and the send window. */
+  sendNow?: boolean;
 }
 
 /** Strategy for fetching a batch of drain candidates. */
@@ -862,6 +864,7 @@ async function buildThrottleGateInput(
     isSuppressed,
     flowClass,
     windowPolicy,
+    sendNow: candidate.sendNow === true,
     config,
     recentSends,
     contactTimezone,

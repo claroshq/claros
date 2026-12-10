@@ -48,6 +48,7 @@ import {
   MoreHorizontal,
   PenLine,
   RefreshCw,
+  Send,
   Sparkles,
   X,
 } from "lucide-react";
@@ -70,6 +71,7 @@ import {
   useApprovedMessages,
   useCancelMessage,
   useUnapproveMessage,
+  useSendNowMessage,
   removeFromQueue,
   MESSAGES_QUERY_KEY,
   FAILED_MESSAGES_QUERY_KEY,
@@ -92,10 +94,42 @@ import { Skeleton } from "../components/ui/skeleton.js";
 import { cn } from "../lib/utils.js";
 import { RevisePanel } from "../components/revise-panel.js";
 import { PersonCard, type PersonCardHandle } from "../components/person-card.js";
-import { describeFailure, groupFailures, llmBackoffNotice, nextSelection, parseView, sharedFlowId, type ApprovalsView, type FailureGroup } from "../approvals-model.js";
+import {
+  describeFailure,
+  groupFailures,
+  INFLIGHT_TTL_MS,
+  liveInflight,
+  llmBackoffNotice,
+  nextSelection,
+  parseView,
+  sharedFlowId,
+  type ApprovalsView,
+  type FailureGroup,
+  type InflightDecision,
+} from "../approvals-model.js";
 
 /** How long an approve or reject can be undone before it is sent to the server. */
 const UNDO_MS = 5000;
+
+/** sessionStorage key of the decisions sent as the page went away (see InflightDecision). */
+const INFLIGHT_KEY = "claros-approvals-inflight";
+
+function readInflight(): InflightDecision[] {
+  try {
+    return liveInflight(JSON.parse(sessionStorage.getItem(INFLIGHT_KEY) ?? "null"), Date.now());
+  } catch {
+    return [];
+  }
+}
+
+function writeInflight(entries: InflightDecision[]): void {
+  try {
+    if (entries.length === 0) sessionStorage.removeItem(INFLIGHT_KEY);
+    else sessionStorage.setItem(INFLIGHT_KEY, JSON.stringify(entries));
+  } catch {
+    // storage unavailable: a reload may show the draft until the next refresh
+  }
+}
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
@@ -696,7 +730,16 @@ interface PendingDecision {
   timer: number;
 }
 
-function ReviewView({ approvedCount, attentionCount }: { approvedCount: number; attentionCount: number }) {
+function ReviewView({
+  approvedCount,
+  attentionCount,
+  onHiddenChange,
+}: {
+  approvedCount: number;
+  attentionCount: number;
+  /** How many drafts are hidden (decided, not on the server yet), so the tab count matches the queue. */
+  onHiddenChange: (count: number) => void;
+}) {
   const queue = useMessageQueue();
   const flowsQuery = useFlows();
   const approve = useApproveMessage();
@@ -715,7 +758,10 @@ function ReviewView({ approvedCount, attentionCount }: { approvedCount: number; 
 
   /** Drafts decided but still inside the undo window: hidden from the queue. */
   const pending = useRef(new Map<string, PendingDecision>());
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  // Decisions sent as the previous page went away stay hidden for a moment:
+  // the server may not have applied them when this page lists the queue.
+  const [inflight] = useState(readInflight);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set(inflight.map((e) => e.id)));
   /** The most recent decision, for z. */
   const lastDecided = useRef<string | null>(null);
 
@@ -785,6 +831,27 @@ function ReviewView({ approvedCount, attentionCount }: { approvedCount: number; 
     });
   }, []);
 
+  useEffect(() => onHiddenChange(hidden.size), [hidden, onHiddenChange]);
+
+  // When the in-flight window closes, list the queue again and stop hiding
+  // them: applied decisions are gone from the list, a failed one shows again.
+  useEffect(() => {
+    if (inflight.length === 0) return;
+    const wait = Math.max(0, Math.max(...inflight.map((e) => e.at)) + INFLIGHT_TTL_MS - Date.now());
+    const t = window.setTimeout(() => {
+      writeInflight([]);
+      void qc.invalidateQueries({ queryKey: MESSAGES_QUERY_KEY }).then(() => {
+        for (const e of inflight) unhide(e.id);
+      });
+    }, wait);
+    // An early refetch catches the usual case (applied within a second or two).
+    const early = window.setTimeout(() => void qc.invalidateQueries({ queryKey: MESSAGES_QUERY_KEY }), 2000);
+    return () => {
+      window.clearTimeout(t);
+      window.clearTimeout(early);
+    };
+  }, [inflight, qc, unhide]);
+
   /** Send a decision to the server once its undo window closes. */
   const commit = useCallback(
     (id: string) => {
@@ -813,21 +880,31 @@ function ReviewView({ approvedCount, attentionCount }: { approvedCount: number; 
     [approve, reject, qc, unhide, showToast],
   );
 
-  // Leaving the page (route change or tab close) sends what is still waiting.
+  // Leaving the page (route change, another view, reload or tab close) sends
+  // what is still waiting. The queue cache drops those drafts at once and is
+  // listed again only after the server answered, so they do not come back.
   useEffect(() => {
-    const flush = () => {
+    const flush = (): Promise<unknown>[] => {
+      if (pending.current.size === 0) return [];
+      const sent: InflightDecision[] = [];
+      const calls: Promise<unknown>[] = [];
       for (const [id, p] of pending.current) {
         window.clearTimeout(p.timer);
-        void (p.verb === "approve" ? approveMessage(id) : rejectMessage(id)).catch(() => undefined);
+        // keepalive: a reload or tab close does not cancel the request.
+        calls.push((p.verb === "approve" ? approveMessage(id, true) : rejectMessage(id, true)).catch(() => undefined));
+        removeFromQueue(qc, id);
+        sent.push({ id, at: Date.now() });
       }
       pending.current.clear();
+      writeInflight([...readInflight(), ...sent]);
+      return calls;
     };
-    window.addEventListener("pagehide", flush);
+    const onPageHide = () => void flush();
+    window.addEventListener("pagehide", onPageHide);
     return () => {
-      window.removeEventListener("pagehide", flush);
-      const hadPending = pending.current.size > 0;
-      flush();
-      if (hadPending) void qc.invalidateQueries({ queryKey: MESSAGES_QUERY_KEY });
+      window.removeEventListener("pagehide", onPageHide);
+      const calls = flush();
+      if (calls.length > 0) void Promise.allSettled(calls).then(() => qc.invalidateQueries({ queryKey: MESSAGES_QUERY_KEY }));
     };
   }, [qc]);
 
@@ -1118,7 +1195,7 @@ function ReviewView({ approvedCount, attentionCount }: { approvedCount: number; 
               </div>
 
               <div className="mt-4 flex items-start gap-3">
-                <h2 className="min-w-0 flex-1 text-heading font-semibold tracking-[-0.015em] text-foreground [overflow-wrap:anywhere]">
+                <h2 className="min-w-0 flex-1 text-heading font-semibold text-foreground [overflow-wrap:anywhere]">
                   {selected.subject ?? "(no subject)"}
                 </h2>
                 <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 pt-0.5">
@@ -1127,7 +1204,7 @@ function ReviewView({ approvedCount, attentionCount }: { approvedCount: number; 
                   {selected.edited_at && <Badge variant="neutral">edited</Badge>}
                 </div>
               </div>
-              <p className="mt-1 truncate text-body text-muted-foreground">
+              <p className="mt-1 truncate text-small text-muted-foreground">
                 {"to "}
                 <PersonCard key={selected.id} ref={personCard} contactId={selected.contact_id} messageId={selected.id} className="text-foreground">
                   {contactLabel(selected)}
@@ -1140,7 +1217,7 @@ function ReviewView({ approvedCount, attentionCount }: { approvedCount: number; 
             </div>
 
             {selected.status_reason?.startsWith("value_gate:") && (
-              <p className="mx-5 mt-4 shrink-0 rounded-md border border-warning bg-warning-soft px-4 py-3 text-body text-foreground" role="note">
+              <p className="mx-5 mt-4 shrink-0 rounded-md border border-warning bg-warning-soft px-4 py-3 text-small text-foreground" role="note">
                 <span className="font-medium">The value gate objected to this draft.</span>{" "}
                 {selected.status_reason.replace(/^value_gate:\s*/, "")} You decide: approve, edit, revise or reject it.
               </p>
@@ -1206,7 +1283,7 @@ function ReviewView({ approvedCount, attentionCount }: { approvedCount: number; 
 function ListCard({ intro, children }: { intro: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="rounded-lg border border-border bg-card shadow-card">
-      <p className="border-b border-border px-6 py-4 text-body text-muted-foreground">{intro}</p>
+      <p className="border-b border-border px-6 py-4 text-small text-muted-foreground">{intro}</p>
       <div className="px-6">{children}</div>
     </div>
   );
@@ -1216,70 +1293,253 @@ function ListEmpty({ children }: { children: React.ReactNode }) {
   return <p className="py-10 text-body text-muted-foreground">{children}</p>;
 }
 
+/** The ⋯ menu of an approved message: the actions that take it out of the send path. */
+function ApprovedMenu({ disabled, onUnapprove, onCancel }: { disabled: boolean; onUnapprove: () => void; onCancel: () => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  const item =
+    "flex w-full flex-col items-start rounded-md px-3 py-2 text-left transition-colors duration-(--dur-fast) hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  const run = (fn: () => void) => {
+    setOpen(false);
+    fn();
+  };
+  return (
+    <div ref={root} className="relative">
+      <Button variant="outline" size="sm" onClick={() => setOpen((v) => !v)} disabled={disabled} aria-haspopup="menu" aria-expanded={open} aria-label="More actions">
+        <MoreHorizontal aria-hidden />
+      </Button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full z-20 mt-2 w-72 rounded-lg border border-border bg-card p-1.5 shadow-overlay">
+          <button type="button" role="menuitem" className={item} onClick={() => run(onUnapprove)}>
+            <span className="text-body font-medium text-foreground">Back to review</span>
+            <span className="text-small text-muted-foreground">Not sent. It returns to the review queue.</span>
+          </button>
+          <button type="button" role="menuitem" className={item} onClick={() => run(onCancel)}>
+            <span className="text-body font-medium text-danger">Cancel send</span>
+            <span className="text-small text-muted-foreground">Never sent. This cannot be undone.</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One approved message in the list: recipient first, like the review queue. */
+function ApprovedItem({ message, active, onSelect }: { message: Message; active: boolean; onSelect: () => void }) {
+  const rowRef = useRef<HTMLLIElement | null>(null);
+  useEffect(() => {
+    if (active) rowRef.current?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+  return (
+    <li ref={rowRef}>
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-current={active ? "true" : undefined}
+        className={cn(
+          "block w-full rounded-md px-3 py-2.5 text-left transition-colors duration-(--dur-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          active ? "bg-selected" : "hover:bg-hover",
+        )}
+      >
+        <span className={cn("block truncate text-body font-medium", active ? "text-accent-text" : "text-foreground")}>{contactLabel(message)}</span>
+        <span className="mt-0.5 block truncate text-small text-muted-foreground">{message.subject ?? "(no subject)"}</span>
+        {message.waiting_reason && <span className="mt-0.5 block truncate text-caption text-subtle-foreground">{message.waiting_reason}</span>}
+      </button>
+    </li>
+  );
+}
+
 /**
- * Approved messages the drain has not sent yet: a reviewer can cancel one
- * (terminal) or pull it back into the review queue.
+ * Approved messages the drain has not sent yet, in the same workspace as the
+ * review queue: the list on the left, the selected message on the right.
+ * Send now is the main action (no send window or frequency cap; suppression
+ * and consent still apply); Back to review and Cancel send sit under ⋯.
  */
 function ApprovedView() {
   const approved = useApprovedMessages();
+  const flowsQuery = useFlows();
+  const sendNow = useSendNowMessage();
   const cancel = useCancelMessage();
   const unapprove = useUnapproveMessage();
-  const [error, setError] = useState<string | null>(null);
-  const items = approved.data?.messages ?? [];
-  return (
-    <ListCard intro="Approved drafts go out through the send path: send window, throttle and suppression. Until they do, you can pull one back to review or cancel it.">
-      {approved.isLoading ? (
-        <div className="space-y-2 py-4">
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
-        </div>
-      ) : items.length === 0 ? (
-        <ListEmpty>No approved drafts are waiting to send.</ListEmpty>
-      ) : (
-        <ul className="divide-y divide-border">
-          {items.map((m) => (
-            <li key={m.id} className="flex items-center justify-between gap-4 py-3.5">
-              <div className="min-w-0">
-                <p className="truncate text-body font-medium text-foreground">{m.subject ?? "(no subject)"}</p>
-                <p className="mt-0.5 truncate text-small text-muted-foreground">
-                  to {contactLabel(m)}
-                  {m.waiting_reason ? ` · ${m.waiting_reason}` : ""}
-                </p>
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={unapprove.isPending}
-                  onClick={() => {
-                    setError(null);
-                    unapprove.mutate(m.id, { onError: (err) => setError(actionErrorText(err)) });
-                  }}
-                >
-                  Back to review
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={cancel.isPending}
-                  onClick={() => {
-                    setError(null);
-                    cancel.mutate(m.id, { onError: (err) => setError(actionErrorText(err)) });
-                  }}
-                >
-                  Cancel send
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && (
-        <p className="pb-4 text-body text-muted-foreground" role="status">
-          {error}
+  const { toast, show: showToast, clear: clearToast } = useToast();
+  const items = useMemo(() => approved.data?.messages ?? [], [approved.data]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const flowNames = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const f of flowsQuery.data?.flows ?? []) map.set(f.id, f.name);
+    return map;
+  }, [flowsQuery.data]);
+
+  useEffect(() => {
+    if (items.length === 0) {
+      if (selectedId !== null) setSelectedId(null);
+    } else if (!selectedId || !items.some((m) => m.id === selectedId)) {
+      setSelectedId(items[0]!.id);
+    }
+  }, [items, selectedId]);
+
+  const selected = items.find((m) => m.id === selectedId) ?? null;
+  const selectedIndex = selected ? items.indexOf(selected) : -1;
+  const busy = sendNow.isPending || cancel.isPending || unapprove.isPending;
+  const sendingNow = selected?.status_reason === "send_now";
+
+  function act(kind: "send" | "unapprove" | "cancel") {
+    if (!selected) return;
+    const id = selected.id;
+    const who = contactLabel(selected);
+    if (kind === "cancel" && !window.confirm(`Cancel the email to ${who}? It will never be sent.`)) return;
+    const onError = (err: unknown) => showToast({ text: actionErrorText(err), tone: "error" });
+    if (kind === "send") {
+      sendNow.mutate(id, { onSuccess: () => showToast({ text: `Sending to ${who} now.` }), onError });
+      return;
+    }
+    // The message leaves this list: move to the next one first.
+    const next = nextSelection(items.map((m) => m.id), id);
+    const done = () => {
+      setSelectedId(next);
+      showToast({ text: kind === "unapprove" ? `The email to ${who} is back in review.` : `The email to ${who} was cancelled.` });
+    };
+    (kind === "unapprove" ? unapprove : cancel).mutate(id, { onSuccess: done, onError });
+  }
+
+  function move(delta: 1 | -1) {
+    if (items.length === 0) return;
+    const next = Math.min(Math.max(Math.max(0, selectedIndex) + delta, 0), items.length - 1);
+    setSelectedId(items[next]!.id);
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "j" || e.key === "k") {
+        move(e.key === "j" ? 1 : -1);
+        e.preventDefault();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  let body: React.ReactNode;
+  if (approved.isLoading) {
+    body = <WorkspaceSkeleton />;
+  } else if (approved.isError) {
+    body = (
+      <div className="flex items-center justify-between rounded-md border border-danger bg-danger-soft px-4 py-3" role="alert">
+        <p className="text-body text-foreground">
+          Failed to load approved messages: {approved.error instanceof Error ? approved.error.message : "Unknown error"}
         </p>
-      )}
-    </ListCard>
+        <Button variant="outline" size="sm" onClick={() => approved.refetch()}>
+          Try again
+        </Button>
+      </div>
+    );
+  } else if (items.length === 0) {
+    body = (
+      <ListCard intro="Approved drafts go out through the send path: send window, frequency cap and suppression. Until they do, you can send one now, pull it back to review or cancel it.">
+        <ListEmpty>No approved drafts are waiting to send.</ListEmpty>
+      </ListCard>
+    );
+  } else {
+    const more = approved.data?.next_cursor ? "+" : "";
+    body = (
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-card lg:min-h-[34rem] lg:flex-row">
+        <section aria-label="Approved messages" className="flex max-h-80 shrink-0 flex-col border-b border-border lg:max-h-none lg:w-[20rem] lg:border-b-0 lg:border-r">
+          <div className="flex h-14 shrink-0 items-center border-b border-border px-4">
+            <span className="text-small font-medium text-foreground">
+              {items.length}
+              {more} waiting to send
+            </span>
+          </div>
+          <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain p-1.5">
+            {items.map((m) => (
+              <ApprovedItem key={m.id} message={m} active={m.id === selectedId} onSelect={() => setSelectedId(m.id)} />
+            ))}
+          </ul>
+        </section>
+
+        {selected && (
+          <section aria-label="Approved message" className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className="shrink-0 border-b border-border px-5 pb-4 pt-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="mr-auto flex items-center gap-1">
+                  <Button variant="ghost" size="icon" className="size-8" onClick={() => move(-1)} disabled={selectedIndex <= 0} aria-label="Previous message (K)">
+                    <ChevronUp aria-hidden />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="size-8" onClick={() => move(1)} disabled={selectedIndex >= items.length - 1} aria-label="Next message (J)">
+                    <ChevronDown aria-hidden />
+                  </Button>
+                  <span className="ml-1 font-mono text-caption text-subtle-foreground">
+                    {selectedIndex + 1} / {items.length}
+                    {more}
+                  </span>
+                </div>
+                <Button size="sm" onClick={() => act("send")} disabled={busy || sendingNow}>
+                  <Send aria-hidden />
+                  {sendNow.isPending || sendingNow ? "Sending..." : "Send now"}
+                </Button>
+                <ApprovedMenu disabled={busy} onUnapprove={() => act("unapprove")} onCancel={() => act("cancel")} />
+              </div>
+
+              <h2 className="mt-4 text-heading font-semibold text-foreground [overflow-wrap:anywhere]">
+                {selected.subject ?? "(no subject)"}
+              </h2>
+              <p className="mt-1 truncate text-small text-muted-foreground">
+                {"to "}
+                <PersonCard key={selected.id} contactId={selected.contact_id} messageId={selected.id} className="text-foreground">
+                  {contactLabel(selected)}
+                </PersonCard>
+                {selected.contact.email && selected.contact.name && <> ({selected.contact.email})</>}
+                {" · "}
+                {flowNames.get(selected.flow_id) ?? "Unknown flow"}
+                {selected.flow_step_order !== null && ` · step ${selected.flow_step_order}`}
+              </p>
+              <p className="mt-2 text-small text-muted-foreground">
+                <span className="text-foreground">{selected.waiting_reason ?? "Next in line for the send path"}.</span> Send now skips the send
+                window and the frequency cap; suppression and topic consent still apply.
+              </p>
+            </div>
+
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @3xl:flex-row @3xl:overflow-hidden">
+              <div className="flex shrink-0 flex-col p-4 @3xl:min-h-0 @3xl:shrink @3xl:flex-1 @3xl:overflow-y-auto">
+                <DraftBody message={selected} />
+              </div>
+              <aside
+                aria-label="Message context"
+                className="shrink-0 border-t border-border @3xl:w-[18rem] @3xl:overflow-y-auto @3xl:border-l @3xl:border-t-0 @6xl:w-[22rem]"
+              >
+                <ContextRail message={selected} flowName={flowNames.get(selected.flow_id)} />
+              </aside>
+            </div>
+          </section>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {body}
+      <Toast toast={toast} onClose={clearToast} />
+    </>
   );
 }
 
@@ -1558,7 +1818,13 @@ export default function ApprovalsPage() {
   const failed = useFailedMessages();
   const held = useHeldMessages();
 
-  const reviewCount = queue.data?.pages.reduce((n, p) => n + p.messages.length, 0) ?? 0;
+  // Drafts decided in the review view but not on the server yet (undo
+  // window) are left out of the count, as they are out of the queue.
+  const [hiddenCount, setHiddenCount] = useState(0);
+  useEffect(() => {
+    if (view !== "review") setHiddenCount(0);
+  }, [view]);
+  const reviewCount = Math.max(0, (queue.data?.pages.reduce((n, p) => n + p.messages.length, 0) ?? 0) - hiddenCount);
   const counts: Record<ApprovalsView, number> = {
     review: reviewCount,
     approved: approved.data?.messages.length ?? 0,
@@ -1625,7 +1891,7 @@ export default function ApprovalsPage() {
                     )}
                   >
                     {count}
-                    {v.id === "review" && queue.hasNextPage ? "+" : ""}
+                    {(v.id === "review" && queue.hasNextPage) || (v.id === "approved" && approved.data?.next_cursor) ? "+" : ""}
                   </span>
                 )}
               </button>
@@ -1647,7 +1913,7 @@ export default function ApprovalsPage() {
       </div>
 
       {backoff && (
-        <p className="mb-4 shrink-0 rounded-md border border-border bg-card px-4 py-3 text-body text-foreground" role="status">
+        <p className="mb-4 shrink-0 rounded-md border border-border bg-card px-4 py-3 text-small text-foreground" role="status">
           {backoff.count} {backoff.count === 1 ? "draft waits" : "drafts wait"}: the LLM provider is rate limiting or unavailable, so
           drafting is paused until {backoff.until.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })} and then
           resumes on its own. Each pause in a row is longer (5 to 60 minutes); nothing is lost and no retries are used up. Last
@@ -1659,14 +1925,14 @@ export default function ApprovalsPage() {
       )}
 
       {waitingForBudget > 0 && (
-        <p className="mb-4 shrink-0 rounded-md border border-border bg-card px-4 py-3 text-body text-foreground" role="status">
+        <p className="mb-4 shrink-0 rounded-md border border-border bg-card px-4 py-3 text-small text-foreground" role="status">
           {waitingForBudget} {waitingForBudget === 1 ? "draft waits" : "drafts wait"} for tomorrow&apos;s LLM budget (status reason{" "}
           <code className="font-mono text-small">llm_budget</code>): the product&apos;s daily token budget (settings.llm_daily_token_budget) is spent.
           They are drafted after midnight UTC.
         </p>
       )}
 
-      {view === "review" && <ReviewView approvedCount={counts.approved} attentionCount={counts.attention} />}
+      {view === "review" && <ReviewView approvedCount={counts.approved} attentionCount={counts.attention} onHiddenChange={setHiddenCount} />}
       {view === "approved" && <ApprovedView />}
       {view === "attention" && <AttentionView />}
     </div>

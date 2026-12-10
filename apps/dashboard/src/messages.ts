@@ -17,6 +17,7 @@ import {
 import {
   fetchMessages,
   approveMessage,
+  sendNowMessage,
   rejectMessage,
   bulkApproveMessages,
   bulkRejectMessages,
@@ -73,7 +74,10 @@ export function useApproveMessage() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => approveMessage(id),
-    onSuccess: (_data, id) => removeFromQueue(qc, id),
+    onSuccess: (_data, id) => {
+      removeFromQueue(qc, id);
+      void qc.invalidateQueries({ queryKey: APPROVED_MESSAGES_QUERY_KEY });
+    },
   });
 }
 
@@ -108,7 +112,10 @@ export function useBulkApproveMessages() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (ids: string[]) => bulkApproveMessages(ids),
-    onSuccess: (result) => removeManyFromQueue(qc, result.acted),
+    onSuccess: (result) => {
+      removeManyFromQueue(qc, result.acted);
+      void qc.invalidateQueries({ queryKey: APPROVED_MESSAGES_QUERY_KEY });
+    },
   });
 }
 
@@ -287,6 +294,19 @@ export function useCancelMessage() {
     mutationFn: (id: string) => cancelMessage(id),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: APPROVED_MESSAGES_QUERY_KEY });
+    },
+  });
+}
+
+/** Send an approved message now; the list refetches so its line reads "Sending now", then it leaves once sent. */
+export function useSendNowMessage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => sendNowMessage(id),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: APPROVED_MESSAGES_QUERY_KEY });
+      // The drain usually sends within seconds: look again so the row leaves.
+      window.setTimeout(() => void qc.invalidateQueries({ queryKey: APPROVED_MESSAGES_QUERY_KEY }), 4000);
     },
   });
 }

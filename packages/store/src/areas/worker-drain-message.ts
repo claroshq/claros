@@ -20,6 +20,8 @@ export interface WorkerDrainMessageClaimed {
   retry_count: number | null;
   /** Topic of the message, or null. */
   topic_id: string | null;
+  /** 'send_now' when a reviewer sent it now; other values are ignored here. */
+  status_reason?: string | null;
 }
 
 export interface WorkerDrainMessageQueries {

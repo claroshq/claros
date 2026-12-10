@@ -59,6 +59,7 @@ for (const factory of testBackends()) {
           bodyText: "B",
           retryCount: 2,
           topicId: null,
+          sendNow: false,
         });
         expect(await b.store.workerDrain.claimDrainBatch({ now: NOW, limit: 10, tenantIds: [t] })).toEqual([]);
 
@@ -68,6 +69,15 @@ for (const factory of testBackends()) {
         for (const id of [future]) expect((await getMessage(b, id)).status).toBe("approved");
         expect((await getMessage(b, pending)).status).toBe("pending_approval");
         expect((await getMessage(b, otherMsg)).status).toBe("approved");
+      });
+
+      it("marks a message a reviewer sent now (status_reason send_now)", async () => {
+        const t = await b.newTenant();
+        const now = await seedMessage(b, { tenantId: t, status: "approved", statusReason: "send_now" });
+        const plain = await seedMessage(b, { tenantId: t, status: "approved" });
+        const claimed = await b.store.workerDrain.claimDrainBatch({ now: NOW, limit: 10, tenantIds: [t] });
+        expect(claimed.find((m) => m.id === now)?.sendNow).toBe(true);
+        expect(claimed.find((m) => m.id === plain)?.sendNow).toBe(false);
       });
 
       it("filters by every tenant in the list", async () => {
