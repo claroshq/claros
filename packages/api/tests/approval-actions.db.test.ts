@@ -118,6 +118,31 @@ describe("approval actions", () => {
     expect((await a.inject({ method: "POST", url: `/v1/messages/00000000-0000-4000-8000-000000000000/cancel`, headers: bearer(key), payload: {} })).statusCode).toBe(404);
   });
 
+  it("send-now clears the deferral, marks send_now and drains; back to review clears the mark; other statuses 409", async () => {
+    const a = await app();
+    const m = await newMessage(db, p.tenantId, { status: "approved" });
+    await db.update(lifecycleMessages).set({ scheduledSendAt: new Date(Date.now() + 5 * 86_400_000) }).where(eq(lifecycleMessages.id, m.messageId));
+    const listed = await a.inject({ method: "GET", url: "/v1/messages?status=approved", headers: bearer(key) });
+    const before = (listed.json() as { messages: Array<{ id: string; waiting_reason: string | null }> }).messages.find((x) => x.id === m.messageId);
+    expect(before?.waiting_reason).toBe("Waiting for send window (in 5 days)");
+
+    jobs.length = 0;
+    const res = await a.inject({ method: "POST", url: `/v1/messages/${m.messageId}/send-now`, headers: cookieJson(p.memberCookie), payload: {} });
+    expect(res.statusCode).toBe(200);
+    const r = await row(m.messageId);
+    expect(r.status).toBe("approved");
+    expect(r.scheduledSendAt).toBeNull();
+    expect(r.statusReason).toBe("send_now");
+    expect(jobs.some((j) => j.queue === "claros.drain-message" && j.data.message_id === m.messageId)).toBe(true);
+    const after = await a.inject({ method: "GET", url: "/v1/messages?status=approved", headers: bearer(key) });
+    expect((after.json() as { messages: Array<{ id: string; waiting_reason: string | null }> }).messages.find((x) => x.id === m.messageId)?.waiting_reason).toBe("Sending now");
+
+    expect((await a.inject({ method: "POST", url: `/v1/messages/${m.messageId}/unapprove`, headers: bearer(key), payload: {} })).statusCode).toBe(200);
+    expect((await row(m.messageId)).statusReason).toBeNull();
+    expect((await a.inject({ method: "POST", url: `/v1/messages/${m.messageId}/send-now`, headers: bearer(key), payload: {} })).statusCode).toBe(409);
+    expect((await a.inject({ method: "POST", url: `/v1/messages/00000000-0000-4000-8000-000000000000/send-now`, headers: bearer(key), payload: {} })).statusCode).toBe(404);
+  });
+
   it("sends a draft the value gate held to review, or dismisses it; other statuses 409", async () => {
     const a = await app();
     const held = await newMessage(db, p.tenantId, { status: "value_gated" });

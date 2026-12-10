@@ -34,6 +34,7 @@ export function d1WorkerDrainMessage(db: D1Db): WorkerDrainMessageQueries {
           body_text: lifecycleMessages.bodyText,
           retry_count: lifecycleMessages.retryCount,
           topic_id: lifecycleMessages.topicId,
+          status_reason: lifecycleMessages.statusReason,
         });
       return rows[0] ?? null;
     },

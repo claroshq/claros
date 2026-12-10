@@ -12,11 +12,19 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 - Dashboard, **Settings, API keys**: the keys table moved here from Integrate. Each kind (secret, publishable, admin) has a line saying where it goes and what it can do, next to its create button.
 
 - Resend transports set up their delivery webhook themselves. Adding a Resend transport with a Full access API key creates the webhook (`BASE_URL/webhooks/resend/<product id>`) in your Resend account, or reuses one already pointing there, and stores its signing secret. Before, you had to guess the URL and paste the secret into a field with no explanation. With a Sending access key the transport is still saved and its card shows the URL, the events and a field for the secret. Transport responses carry `webhook { url, events, status }`; `POST /v1/settings/transports/:id/webhook/register` retries the setup, and removing a transport deletes the webhook Claros made.
+- Send now for approved messages: `POST /v1/messages/:id/send-now` clears the deferral of an approved message, marks it (`status_reason` `send_now`) and drains it at once. The drain skips the send window and the frequency cap for it; suppression, topic consent, the send-time exit check and the transport policy still apply. A message no longer approved answers `409`. Back to review clears the mark.
+- Dashboard, Approvals > Approved: the same list and preview workspace as To review. Click a message to read the email as it will be sent, with its context. **Send now** is the main action; **Back to review** and **Cancel send** (which asks first) are under the ⋯ menu. `j`/`k` move.
 
 ### Fixed
 
 - A product with two Resend transports only accepted delivery events signed with the oldest one's secret. Events now verify against any active Resend transport of the product.
 - `PATCH /v1/settings/transports/:id` on a Resend transport keeps stored credentials it is not given, so a webhook secret can be added without sending the API key again.
+- Dashboard, Approvals: the To review count drops as soon as a draft is approved or rejected, instead of after the 5 second undo window, and Approved updates when the approval reaches the server. A decision still inside the undo window when the page reloads or closes is sent with `keepalive`, so the browser no longer cancels it, and the reloaded page hides it until the server has applied it; before, the draft showed again after a reload and went away only after a few refreshes. Switching views lists the queue again only after the decision was applied.
+- The Approved waiting line reads "in 1 hour" and "in 45 minutes" instead of "in 1 hours" and "in 0 hours".
+
+### Changed
+
+- Dashboard, Approvals: one type hierarchy across the review and Approved panes: the subject as a heading, the recipient line, notes and notices in the small size.
 
 ## [0.20.1] - 2026-12-10
 

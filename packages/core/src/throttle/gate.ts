@@ -7,6 +7,7 @@
  *   L3: Send window (timezone-aware timing)
  *
  * flow_class = 'critical' with critical_bypass_throttle = true skips L2 and L3.
+ * So does sendNow: a reviewer chose to send this message now.
  * L1 is a legal exclusion (CLAUDE.md iron rule) and is NEVER bypassed.
  *
  * The gate does NOT check "duplicate_pending" - that is handled by the scan
@@ -32,6 +33,12 @@ export interface ThrottleGateInput {
 
   /** flow_class of the flow that owns this message. */
   flowClass: "critical" | "nurture";
+
+  /**
+   * A reviewer sent this message now (status_reason 'send_now'): skip L2 and
+   * L3. Absent means false.
+   */
+  sendNow?: boolean;
 
   /** The step's window_policy (from compiled plan). */
   windowPolicy: "immediate" | "respect_window";
@@ -97,7 +104,7 @@ export function evaluateThrottleGate(input: ThrottleGateInput): ThrottleVerdict 
   const isCriticalBypass =
     input.flowClass === "critical" && input.config.critical_bypass_throttle;
 
-  if (isCriticalBypass) {
+  if (isCriticalBypass || input.sendNow === true) {
     return { outcome: "allow" };
   }
 

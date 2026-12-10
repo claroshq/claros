@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeFailure, groupFailures, llmBackoffNotice, nextSelection, parseView, sharedFlowId } from "../src/approvals-model.js";
+import { describeFailure, groupFailures, llmBackoffNotice, nextSelection, parseView, sharedFlowId, liveInflight, INFLIGHT_TTL_MS } from "../src/approvals-model.js";
 
 describe("nextSelection", () => {
   it("moves to the next row down", () => {
@@ -105,5 +105,22 @@ describe("llmBackoffNotice", () => {
   });
   it("is null when nothing waits on a pause", () => {
     expect(llmBackoffNotice(["llm_budget", null, "last_error: x"])).toBeNull();
+  });
+});
+
+describe("liveInflight", () => {
+  it("keeps entries inside the window and drops stale or malformed ones", () => {
+    const now = 1_000_000;
+    const raw = [
+      { id: "a", at: now - 1000 },
+      { id: "b", at: now - INFLIGHT_TTL_MS },
+      { id: "c", at: now + 5000 },
+      { id: 3, at: now },
+      null,
+      "x",
+    ];
+    expect(liveInflight(raw, now).map((e) => e.id)).toEqual(["a"]);
+    expect(liveInflight(null, now)).toEqual([]);
+    expect(liveInflight({ id: "a" }, now)).toEqual([]);
   });
 });

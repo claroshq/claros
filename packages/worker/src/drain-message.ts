@@ -81,6 +81,7 @@ export async function handleDrainMessage(
     bodyText: row.body_text,
     retryCount: row.retry_count,
     topicId: row.topic_id ?? null,
+    sendNow: row.status_reason === "send_now",
   };
 
   // Transactional-topic messages take the transactional route (G26).

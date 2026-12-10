@@ -57,6 +57,7 @@ export function pgWorkerDrain(db: PgDb): WorkerDrainQueries {
         body_text: string | null;
         retry_count: number | null;
         topic_id: string | null;
+        status_reason: string | null;
         flow_class: string;
         priority: number | null;
         created_at: string | Date | null;
@@ -80,11 +81,11 @@ export function pgWorkerDrain(db: PgDb): WorkerDrainQueries {
           SET status = 'sending', updated_at = ${now}
           WHERE id IN (SELECT id FROM candidates)
           RETURNING id, tenant_id, contact_id, flow_id, flow_step_order,
-                    subject, body_html, body_text, retry_count, created_at, topic_id
+                    subject, body_html, body_text, retry_count, created_at, topic_id, status_reason
         )
         SELECT
           c.id, c.tenant_id, c.contact_id, c.flow_id, c.flow_step_order,
-          c.subject, c.body_html, c.body_text, c.retry_count, c.topic_id,
+          c.subject, c.body_html, c.body_text, c.retry_count, c.topic_id, c.status_reason,
           f.flow_class, f.priority, c.created_at
         FROM claimed c
         JOIN flows f ON f.id = c.flow_id
@@ -105,6 +106,7 @@ export function pgWorkerDrain(db: PgDb): WorkerDrainQueries {
         bodyText: row.body_text,
         retryCount: row.retry_count,
         topicId: row.topic_id ?? null,
+        sendNow: row.status_reason === "send_now",
       }));
     },
 

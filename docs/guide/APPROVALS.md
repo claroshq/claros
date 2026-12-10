@@ -19,6 +19,7 @@ Messages of flows with approval mode `require` wait in the queue (status `pendin
 | Revise (unreleased) | `POST /v1/messages/:id/regenerate` `{"instruction": "..."}` | `pending_approval` | `pending_generation`, then back to `pending_approval` |
 | Cancel (v0.8) | `POST /v1/messages/:id/cancel` | `approved` | `cancelled` |
 | Back to review (v0.8) | `POST /v1/messages/:id/unapprove` | `approved` | `pending_approval` |
+| Send now (unreleased) | `POST /v1/messages/:id/send-now` | `approved` | `approved`, due now (reason `send_now`) |
 | Exclude person (v0.8) | `POST /v1/contacts/:id/exclude` | every unsent message of the person | `cancelled` |
 | Retry generation | `POST /v1/messages/:id/retry` | `failed` (generation) | `pending_generation` |
 | Dismiss (unreleased for `failed`) | `POST /v1/messages/:id/dismiss` | `value_gated` or `failed` | `cancelled` (reason `dismissed`) |

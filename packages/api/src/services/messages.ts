@@ -203,6 +203,21 @@ export async function regenerateMessage(
   return { kind: "ok", id, status: "pending_generation" };
 }
 
+/**
+ * approved -> approved, due now (scheduled_send_at cleared, status_reason
+ * 'send_now'), then a targeted drain. The drain skips the frequency cap and
+ * the send window for it; suppression, topic consent and the send-time exit
+ * check still apply. A message already sending or sent is a conflict.
+ */
+export async function sendNowMessage(ctx: ServiceContext, id: string): Promise<MessageActionResult> {
+  if (!isUuid(id)) return { kind: "not_found", id };
+  if (await storeFor(ctx.db).apiMessages.sendNowMessage({ tenantId: ctx.tenant.id, messageId: id, now: new Date() })) {
+    await enqueueDrain(ctx, id);
+    return { kind: "ok", id, status: "approved" };
+  }
+  return settle(ctx, id, null);
+}
+
 /** approved -> cancelled (terminal). Already cancelled is `already`. */
 export async function cancelMessage(ctx: ServiceContext, id: string): Promise<MessageActionResult> {
   if (!isUuid(id)) return { kind: "not_found", id };

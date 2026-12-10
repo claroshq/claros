@@ -251,8 +251,26 @@ export function d1ApiMessages(db: D1Db): ApiMessagesQueries {
       return moved.length > 0;
     },
 
+    async sendNowMessage({ tenantId, messageId, now }) {
+      const moved = await transition(tenantId, [messageId], "approved", { scheduledSendAt: null, statusReason: "send_now", updatedAt: now }, now, null);
+      return moved.length > 0;
+    },
+
     async unapproveMessage({ tenantId, messageId, now, outbox }) {
-      const moved = await transition(tenantId, [messageId], "approved", { status: "pending_approval", approvedAt: null, approvedBy: null, updatedAt: now }, now, () => outbox);
+      const moved = await transition(
+        tenantId,
+        [messageId],
+        "approved",
+        {
+          status: "pending_approval",
+          approvedAt: null,
+          approvedBy: null,
+          statusReason: sql`CASE WHEN status_reason = 'send_now' THEN NULL ELSE status_reason END`,
+          updatedAt: now,
+        },
+        now,
+        () => outbox,
+      );
       return moved.length > 0;
     },
 

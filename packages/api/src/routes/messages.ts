@@ -17,6 +17,7 @@
  *                                      or revising the draft with a reviewer instruction
  *   POST  /v1/messages/:id/cancel      approved -> cancelled (G20)
  *   POST  /v1/messages/:id/unapprove   approved -> pending_approval (G20)
+ *   POST  /v1/messages/:id/send-now    approved, due now: skips frequency cap and send window
  *   POST  /v1/messages/:id/release     value_gated -> pending_approval (review a held draft)
  *   POST  /v1/messages/:id/dismiss     value_gated -> cancelled
  *
@@ -53,6 +54,7 @@ import {
   rejectMessage,
   rejectMessages,
   unapproveMessage,
+  sendNowMessage,
   type MessageActionResult,
   type ServiceContext,
 } from "../services/messages.js";
@@ -109,23 +111,26 @@ type MessageListRow = Record<string, unknown> & {
   revisions?: unknown;
 };
 
+/** "45 minutes", "1 hour", "9 hours", "5 days": the wait until a deferred send. */
+function waitText(ms: number): string {
+  const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes < 60) return plural(minutes, "minute");
+  const hours = Math.round(minutes / 60);
+  if (hours <= 24) return plural(hours, "hour");
+  return plural(Math.round(hours / 24), "day");
+}
+
 function serializeMessageRow(r: MessageListRow, previewHtml: string | null = null) {
   let waiting_reason: string | null = null;
-  if (r.status === "approved" && r.scheduled_send_at) {
+  if (r.status === "approved" && r.status_reason === "send_now") {
+    waiting_reason = "Sending now";
+  } else if (r.status === "approved" && r.scheduled_send_at) {
     const scheduled = r.scheduled_send_at instanceof Date
       ? r.scheduled_send_at
       : new Date(r.scheduled_send_at);
-    const now = new Date();
-    if (scheduled > now) {
-      const diffMs = scheduled.getTime() - now.getTime();
-      const diffHours = Math.round(diffMs / (1000 * 60 * 60));
-      if (diffHours <= 24) {
-        waiting_reason = `Waiting for send window (in ${diffHours} hours)`;
-      } else {
-        const diffDays = Math.round(diffHours / 24);
-        waiting_reason = `Waiting for send window (in ${diffDays} days)`;
-      }
-    }
+    const diffMs = scheduled.getTime() - Date.now();
+    if (diffMs > 0) waiting_reason = `Waiting for send window (in ${waitText(diffMs)})`;
   }
   return {
     id: r.id,
@@ -458,6 +463,20 @@ export default function messagesRoutes() {
     const r = await unapproveMessage(serviceContext(c), c.req.param("id")!);
     if (r.kind !== "ok") return actionError(c, r, "unapprove");
     return c.json({ message: "Message back in review.", id: r.id, status: "pending_approval" });
+  });
+
+  /**
+   * POST /v1/messages/:id/send-now
+   *
+   * An approved message goes out now: scheduled_send_at is cleared and the
+   * drain skips the frequency cap and the send window for it. Suppression,
+   * topic consent and the send-time exit check still apply. 409 when it is
+   * no longer approved (already sending or sent).
+   */
+  router.post("/:id/send-now", "member", allowAdminKey("messages"), async (c) => {
+    const r = await sendNowMessage(serviceContext(c), c.req.param("id")!);
+    if (r.kind !== "ok") return actionError(c, r, "send now");
+    return c.json({ message: "Message is being sent now.", id: r.id, status: "approved" });
   });
 
   return router.app;
