@@ -50,6 +50,7 @@ import HealthSettings from "./pages/settings/HealthSettings.js";
 import WebhooksSettings from "./pages/settings/WebhooksSettings.js";
 import ConfigSettings from "./pages/settings/ConfigSettings.js";
 import ApiKeysSettings from "./pages/settings/ApiKeysSettings.js";
+import SetupPage from "./pages/SetupPage.js";
 import NotFoundPage from "./pages/NotFoundPage.js";
 import IntegratePage from "./pages/IntegratePage.js";
 import ConnectAiPage from "./pages/connect-ai/ConnectAiPage.js";
@@ -106,6 +107,7 @@ export default function App() {
         {/* Default child: always routes to /home, the unified landing. */}
         <Route index element={<DefaultRoute />} />
         <Route path="home" element={<HomePage />} />
+        <Route path="setup" element={<SetupPage />} />
         <Route path="integrate" element={<IntegratePage />} />
         <Route path="connect-ai" element={<ConnectAiPage />} />
         <Route path="flows" element={<FlowsPage />} />

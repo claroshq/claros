@@ -39,7 +39,7 @@ export default function libraryRoutes() {
           name: LIBRARY_FLOW_WELCOME.name,
           description: LIBRARY_FLOW_WELCOME.description,
           emails: LIBRARY_FLOW_WELCOME.steps.length,
-          trigger: "signed_up event",
+          trigger: "signed_up",
           templates: LIBRARY_TEMPLATES.map((t) => ({
             slug: t.slug,
             name: t.name,

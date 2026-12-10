@@ -21,7 +21,7 @@ import { Pause, Play, Plus, Workflow } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useFlows, FLOWS_QUERY_KEY } from "../flows.js";
 import { updateFlow, type Flow, type FlowApiError } from "../api.js";
-import { SetupChecklist, useSetupChecklist } from "../components/setup-checklist.js";
+import { BusinessModelTemplates } from "../components/business-model-templates.js";
 import { EmptyState } from "../components/empty-state.js";
 import { PageHeader } from "../components/page-header.js";
 import { Badge, type BadgeVariant } from "../components/ui/badge.js";
@@ -125,19 +125,22 @@ function LoadingSkeleton() {
 
 function FlowsEmptyState() {
   return (
-    <EmptyState
-      icon={Workflow}
-      title="No flows yet"
-      description="Flows define the automated email sequences your contacts receive based on lifecycle transitions and events. Create your first flow to start engaging your users."
-      action={
-        <Link to="/flows/new">
-          <Button size="sm">
-            <Plus size={16} strokeWidth={1.5} />
-            New flow
-          </Button>
-        </Link>
-      }
-    />
+    <>
+      <EmptyState
+        icon={Workflow}
+        title="No flows yet"
+        description="Flows define the automated email sequences your contacts receive based on lifecycle transitions and events. Create your first flow to start engaging your users."
+        action={
+          <Link to="/flows/new">
+            <Button size="sm">
+              <Plus size={16} strokeWidth={1.5} />
+              New flow
+            </Button>
+          </Link>
+        }
+      />
+      <BusinessModelTemplates />
+    </>
   );
 }
 
@@ -217,26 +220,10 @@ export default function FlowsPage() {
 
   const flows = data?.flows ?? [];
   const count = isLoading || isError ? null : flows.length;
-  const checklist = useSetupChecklist(count);
 
   return (
     <div className="mx-auto max-w-[90rem]">
       <FlowsHeader count={count} />
-
-      {checklist.visible && (
-        <SetupChecklist
-          setup={checklist.setup}
-          flowCount={count}
-          onDismiss={checklist.dismiss}
-        />
-      )}
-      {checklist.showReopen && (
-        <div className="mb-6 -mt-4 flex justify-end">
-          <Button variant="ghost" size="sm" onClick={checklist.reopen}>
-            Finish setup
-          </Button>
-        </div>
-      )}
 
       {actionError && (
         <div

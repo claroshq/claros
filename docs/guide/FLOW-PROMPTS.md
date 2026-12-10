@@ -44,7 +44,7 @@ Flow class: nurture. Reentry: once.
 
 **Produces:** three steps at 0m / 1d / 3d with the welcome step immediate and the rest windowed; exit on activation. This mirrors the prebuilt library flow, which ships with hand-written copy and needs no LLM; write your own prompt when you want AI-drafted copy or different timing.
 
-**Use when:** you have exactly one obvious first-run journey. If you are unsure, install the library flow from the Home checklist instead.
+**Use when:** you have exactly one obvious first-run journey. If you are unsure, turn on the welcome emails in Getting started instead.
 
 ### Activation rescue
 

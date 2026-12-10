@@ -34,10 +34,12 @@ import {
   Menu,
   X,
   LayoutTemplate,
+  Rocket,
 } from "lucide-react";
 import { BrandLockup } from "../components/brand-lockup.js";
 import { UserMenu } from "../components/user-menu.js";
 import { ProductSwitcher } from "../components/product-switcher.js";
+import { useSetupProgress } from "../setup-progress.js";
 import { useHomePendingMessages } from "../home.js";
 import type { MeResponse } from "../api.js";
 
@@ -89,6 +91,7 @@ const NAV_GROUPS: NavGroup[] = [
     { label: "Analytics", path: "/analytics", icon: BarChart3, enabled: true },
   ] },
   { heading: "Setup", items: [
+    { label: "Getting started", path: "/setup", icon: Rocket, enabled: true },
     { label: "Integrate", path: "/integrate", icon: Plug, enabled: true },
     { label: "Connect your AI", path: "/connect-ai", icon: Bot, enabled: true },
   ] },
@@ -99,6 +102,14 @@ const NAV_GROUPS: NavGroup[] = [
  * (same key, 30s refetch), so it costs no extra request on Home. The list
  * endpoint pages at 50; a further page shows as "50+".
  */
+/** Getting started progress for its nav item ("2/5"); null once done (the item hides). */
+function useSetupBadge(): { badge: string | null; done: boolean } {
+  const { progress } = useSetupProgress();
+  if (!progress) return { badge: null, done: false };
+  if (progress.complete) return { badge: null, done: true };
+  return { badge: `${progress.doneCount}/${progress.totalCount}`, done: false };
+}
+
 function usePendingBadge(): string | null {
   const pending = useHomePendingMessages();
   const count = pending.data?.messages.length ?? 0;
@@ -116,6 +127,7 @@ interface ShellPageProps {
 
 export default function ShellPage({ me }: ShellPageProps) {
   const location = useLocation();
+  const setupBadge = useSetupBadge();
   const pendingBadge = usePendingBadge();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -184,7 +196,8 @@ export default function ShellPage({ me }: ShellPageProps) {
                 );
               }
 
-              const badge = item.path === "/approvals" ? pendingBadge : null;
+              if (item.path === "/setup" && setupBadge.done) return null;
+              const badge = item.path === "/approvals" ? pendingBadge : item.path === "/setup" ? setupBadge.badge : null;
 
               return (
                 <NavLink
@@ -207,7 +220,7 @@ export default function ShellPage({ me }: ShellPageProps) {
                   {item.label}
                   {badge && (
                     <span
-                      aria-label={`${badge} waiting`}
+                      aria-label={item.path === "/setup" ? `${badge} steps done` : `${badge} waiting`}
                       className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-soft px-1.5 text-caption font-semibold tabular-nums text-accent-text"
                     >
                       {badge}
