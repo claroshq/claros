@@ -1065,6 +1065,20 @@ export async function createTransport(input: NewTransportInput): Promise<{ trans
   );
 }
 
+/** PATCH /v1/settings/transports/:id body: the kind is fixed; credentials replace the stored ones only when sent. */
+export type TransportPatch = Partial<Omit<NewTransportInput, "kind">>;
+
+/** PATCH /v1/settings/transports/:id - edit a transport; omitted fields are kept. */
+export async function updateTransport(id: string, patch: TransportPatch): Promise<{ transport: TransportItem }> {
+  return jsonOrThrow(
+    await apiFetch(`/v1/settings/transports/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    }),
+  );
+}
+
 /** DELETE /v1/settings/transports/:id - deactivate (kept for history). */
 export async function deleteTransport(id: string): Promise<void> {
   await jsonOrThrow(await apiFetch(`/v1/settings/transports/${id}`, { method: "DELETE" }));

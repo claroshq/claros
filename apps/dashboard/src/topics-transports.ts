@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   fetchTransports,
   createTransport,
+  updateTransport,
   deleteTransport,
   testTransport,
   putTransportRouting,
@@ -13,6 +14,7 @@ import {
   createTopic,
   patchTopic,
   type NewTransportInput,
+  type TransportPatch,
   type TransportRouting,
   type TopicInput,
 } from "./api.js";
@@ -37,6 +39,14 @@ function useInvalidateTransports() {
 export function useCreateTransport() {
   const invalidate = useInvalidateTransports();
   return useMutation({ mutationFn: (input: NewTransportInput) => createTransport(input), onSuccess: invalidate });
+}
+
+export function useUpdateTransport() {
+  const invalidate = useInvalidateTransports();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: TransportPatch }) => updateTransport(id, patch),
+    onSuccess: invalidate,
+  });
 }
 
 export function useDeleteTransport() {
