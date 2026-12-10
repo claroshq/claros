@@ -6,6 +6,8 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-10
+
 ### Added
 
 - Analytics counts delivered mail. `GET /v1/analytics/sending` returns `delivered` in `totals` and in each `per_flow` row: messages your provider reported as delivered through its webhook, each counted once. The Sent card shows it ("3 delivered, last 30 days") and Per flow has a Delivered column. Before, delivery events were stored and shown on the message, but Analytics never counted them, so a product with a working webhook and no open tracking looked as if nothing came back.
@@ -631,7 +633,8 @@ See the [GitHub Release](https://github.com/claroshq/claros/releases/tag/v0.6.0)
 
 Earlier releases (v0.0.1 to v0.5.2) are listed on the [releases page](https://github.com/claroshq/claros/releases) and as tags.
 
-[Unreleased]: https://github.com/claroshq/claros/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/claroshq/claros/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/claroshq/claros/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/claroshq/claros/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/claroshq/claros/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/claroshq/claros/compare/v0.19.6...v0.20.0
