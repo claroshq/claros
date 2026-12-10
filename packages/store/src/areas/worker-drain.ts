@@ -22,6 +22,8 @@ export interface WorkerDrainClaimedMessage {
   retryCount: number | null;
   /** Topic of the message (copied from the flow at creation), or null. */
   topicId: string | null;
+  /** True when a reviewer sent it now (status_reason 'send_now'): no frequency cap or send window. */
+  sendNow?: boolean;
 }
 
 /** What the topic gate needs for one message: the topic and the contact's status for it. */

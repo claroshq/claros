@@ -42,6 +42,7 @@ interface ClaimRow {
   body_text: string | null;
   retry_count: number | null;
   topic_id: string | null;
+  status_reason: string | null;
   created_at: number | null;
   flow_class: string | null;
   priority: number | null;
@@ -104,7 +105,7 @@ export function d1WorkerDrain(db: D1Db): WorkerDrainQueries {
           )
           AND status = 'approved'
         RETURNING id, tenant_id, contact_id, flow_id, flow_step_order,
-                  subject, body_html, body_text, retry_count, created_at, topic_id,
+                  subject, body_html, body_text, retry_count, created_at, topic_id, status_reason,
                   (SELECT f2.flow_class FROM flows f2 WHERE f2.id = flow_id) AS flow_class,
                   (SELECT f2.priority FROM flows f2 WHERE f2.id = flow_id) AS priority
       `);
@@ -120,6 +121,7 @@ export function d1WorkerDrain(db: D1Db): WorkerDrainQueries {
         bodyText: row.body_text,
         retryCount: row.retry_count,
         topicId: row.topic_id ?? null,
+        sendNow: row.status_reason === "send_now",
       }));
     },
 

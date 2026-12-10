@@ -116,6 +116,22 @@ describe("Critical bypass (skips L2 + L3, NOT L1)", () => {
   });
 });
 
+describe("Send now (a reviewer sends an approved message now)", () => {
+  it("skips the frequency cap and the send window for a nurture flow", () => {
+    const config = { ...THROTTLE_DEFAULTS, send_window_timezone: "tenant_fixed" as const, tenant_timezone: "UTC" };
+    const capped = makeInput({ config, recentSends: { countLast24h: 5, countLast7d: 10, lastSentAt: new Date("2026-07-20T09:00:00Z") } });
+    expect(evaluateThrottleGate(capped).outcome).toBe("defer_frequency");
+    expect(evaluateThrottleGate({ ...capped, sendNow: true }).outcome).toBe("allow");
+    const night = makeInput({ config, now: new Date("2026-07-20T02:00:00Z") });
+    expect(evaluateThrottleGate(night).outcome).toBe("defer_window");
+    expect(evaluateThrottleGate({ ...night, sendNow: true }).outcome).toBe("allow");
+  });
+
+  it("never skips suppression", () => {
+    expect(evaluateThrottleGate(makeInput({ isSuppressed: true, sendNow: true })).outcome).toBe("suppress");
+  });
+});
+
 // ---------------------------------------------------------------------------
 // L2: Frequency cap
 // ---------------------------------------------------------------------------

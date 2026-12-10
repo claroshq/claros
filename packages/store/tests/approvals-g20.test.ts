@@ -144,6 +144,21 @@ for (const factory of testBackends()) {
       ]);
     });
 
+    it("sendNow clears the deferral of an approved message and marks it; unapprove clears the mark", async () => {
+      const t = await b.newTenant();
+      const id = await seed(t, "approved");
+      await b.db.update(b.schema.lifecycleMessages).set({ scheduledSendAt: new Date(NOW.getTime() + 86_400_000) }).where(eq(b.schema.lifecycleMessages.id, id));
+      expect(await b.store.apiMessages.sendNowMessage({ tenantId: t, messageId: id, now: NOW })).toBe(true);
+      expect(await row(id)).toMatchObject({ status: "approved", scheduledSendAt: null, statusReason: "send_now", updatedAt: NOW });
+      const entry = [{ event: "message.pending_approval", payload: { message_id: id }, dedupKey: "message.pending_approval:2", deliverAt: NOW }];
+      expect(await b.store.apiMessages.unapproveMessage({ tenantId: t, messageId: id, now: NOW, outbox: entry })).toBe(true);
+      expect(await row(id)).toMatchObject({ status: "pending_approval", statusReason: null });
+      expect(await b.store.apiMessages.sendNowMessage({ tenantId: t, messageId: id, now: NOW })).toBe(false);
+      const other = await b.newTenant();
+      const approved = await seed(t, "approved");
+      expect(await b.store.apiMessages.sendNowMessage({ tenantId: other, messageId: approved, now: NOW })).toBe(false);
+    });
+
     it("listMessages puts critical flows first and pages with the rank in the cursor", async () => {
       const t = await b.newTenant();
       const n1 = await seed(t, "pending_approval", {}, new Date("2026-11-01T00:00:00Z"));

@@ -145,8 +145,13 @@ export function pgApiMessages(db: PgDb): ApiMessagesQueries {
       return moved.length > 0;
     },
 
+    async sendNowMessage({ tenantId, messageId, now }) {
+      const moved = await transition(tenantId, [messageId], "approved", sql`scheduled_send_at = NULL, status_reason = 'send_now', updated_at = ${now}`, now, null);
+      return moved.length > 0;
+    },
+
     async unapproveMessage({ tenantId, messageId, now, outbox }) {
-      const moved = await transition(tenantId, [messageId], "approved", sql`status = 'pending_approval', approved_at = NULL, approved_by = NULL, updated_at = ${now}`, now, () => outbox);
+      const moved = await transition(tenantId, [messageId], "approved", sql`status = 'pending_approval', approved_at = NULL, approved_by = NULL, status_reason = CASE WHEN status_reason = 'send_now' THEN NULL ELSE status_reason END, updated_at = ${now}`, now, () => outbox);
       return moved.length > 0;
     },
 

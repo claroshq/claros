@@ -32,9 +32,16 @@ for (const factory of testBackends()) {
         body_text: "T",
         retry_count: 1,
         topic_id: null,
+        status_reason: null,
       });
       expect(await getMessage(b, id)).toMatchObject({ status: "sending", updatedAt: NOW });
       expect(await b.store.workerDrainMessage.claimApprovedMessage(t, id, NOW)).toBeNull();
+    });
+
+    it("claimApprovedMessage returns status_reason, so the drain sees send_now", async () => {
+      const t = await b.newTenant();
+      const id = await seedMessage(b, { tenantId: t, status: "approved", statusReason: "send_now" });
+      expect((await b.store.workerDrainMessage.claimApprovedMessage(t, id, NOW))?.status_reason).toBe("send_now");
     });
 
     it("claimApprovedMessage respects scheduled_send_at, tenant and status", async () => {

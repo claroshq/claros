@@ -200,3 +200,28 @@ export function llmBackoffNotice(reasons: readonly (string | null | undefined)[]
   }
   return notice;
 }
+
+/**
+ * A decision sent while the page was going away (reload, tab close). The
+ * request outlives the page (keepalive), but the reloaded page can list the
+ * queue before the server has applied it, so the draft would show again.
+ * The page keeps these in sessionStorage and hides them for a short while.
+ */
+export interface InflightDecision {
+  id: string;
+  /** When it was sent, epoch ms. */
+  at: number;
+}
+
+/** How long a decision sent on the way out stays hidden after a reload. */
+export const INFLIGHT_TTL_MS = 15_000;
+
+/** The entries still within the window, read from what sessionStorage held (anything else is dropped). */
+export function liveInflight(raw: unknown, now: number, ttl = INFLIGHT_TTL_MS): InflightDecision[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (e): e is InflightDecision =>
+      typeof e === "object" && e !== null && typeof (e as InflightDecision).id === "string" && typeof (e as InflightDecision).at === "number" &&
+      now - (e as InflightDecision).at >= 0 && now - (e as InflightDecision).at < ttl,
+  );
+}

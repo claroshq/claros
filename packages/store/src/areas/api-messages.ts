@@ -139,6 +139,13 @@ export interface ApiMessagesQueries {
     revision?: MessageRevision;
     now: Date;
   }): Promise<boolean>;
+  /**
+   * CAS approved -> approved with scheduled_send_at cleared and status_reason
+   * 'send_now': a reviewer sends the message now. The drain then skips the
+   * frequency cap and the send window for it; suppression, topic consent and
+   * the send-time exit check still apply.
+   */
+  sendNowMessage(input: { tenantId: string; messageId: string; now: Date }): Promise<boolean>;
   /** CAS approved -> cancelled (G20); status_reason 'cancelled', rejected_by = actor. */
   cancelMessage(input: { tenantId: string; messageId: string; actor: string; now: Date }): Promise<boolean>;
   /**

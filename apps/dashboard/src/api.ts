@@ -590,14 +590,15 @@ export interface MessageActionError {
 
 async function messageAction(
   id: string,
-  action: "approve" | "reject" | "regenerate" | "cancel" | "unapprove" | "release" | "dismiss",
+  action: "approve" | "reject" | "regenerate" | "cancel" | "unapprove" | "release" | "dismiss" | "send-now",
   body?: Record<string, unknown>,
+  keepalive = false,
 ): Promise<void> {
   const res = await apiFetch(
     `/v1/messages/${id}/${action}`,
     body
-      ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
-      : { method: "POST" },
+      ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), keepalive }
+      : { method: "POST", keepalive },
   );
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as {
@@ -613,14 +614,18 @@ async function messageAction(
   }
 }
 
-/** POST /v1/messages/:id/approve - CAS pending_approval -> approved. */
-export async function approveMessage(id: string): Promise<void> {
-  return messageAction(id, "approve");
+/**
+ * POST /v1/messages/:id/approve - CAS pending_approval -> approved.
+ * keepalive: the request outlives the page (a decision sent as the tab
+ * reloads or closes).
+ */
+export async function approveMessage(id: string, keepalive = false): Promise<void> {
+  return messageAction(id, "approve", undefined, keepalive);
 }
 
 /** POST /v1/messages/:id/reject - CAS pending_approval -> rejected (terminal). */
-export async function rejectMessage(id: string): Promise<void> {
-  return messageAction(id, "reject");
+export async function rejectMessage(id: string, keepalive = false): Promise<void> {
+  return messageAction(id, "reject", undefined, keepalive);
 }
 
 /** POST /v1/messages/:id/regenerate - back to generation, optionally forcing the action type. */
@@ -647,6 +652,11 @@ export async function fetchMessage(id: string): Promise<Message> {
 /** POST /v1/messages/:id/cancel - approved -> cancelled. */
 export async function cancelMessage(id: string): Promise<void> {
   return messageAction(id, "cancel");
+}
+
+/** POST /v1/messages/:id/send-now - an approved message goes out now (no frequency cap or send window). */
+export async function sendNowMessage(id: string): Promise<void> {
+  return messageAction(id, "send-now");
 }
 
 /** POST /v1/messages/:id/unapprove - approved -> pending_approval. */
