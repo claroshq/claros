@@ -203,7 +203,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<ClarosApp> {
     app.route("/v1/messages", messagesRoutes());
     app.route("/v1/mcp", mcpRoutes());
     app.route("/v1/settings/brand", brandSettingsRoutes({ baseUrl }));
-    app.route("/v1/settings", settingsRoutes());
+    app.route("/v1/settings", settingsRoutes({ baseUrl }));
     app.route("/v1/ingestion", ingestionRoutes());
     app.route("/v1/library", libraryRoutes());
     app.route("/v1/email-templates", emailTemplatesRoutes());

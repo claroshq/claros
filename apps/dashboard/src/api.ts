@@ -1010,6 +1010,21 @@ export interface TransportItem {
   dkim_verified: boolean;
   is_active: boolean;
   created_at: string;
+  /** Resend only: how delivery events reach Claros. */
+  webhook?: TransportWebhook;
+}
+
+/**
+ * Resend delivery webhook. auto: Claros registered it in Resend;
+ * manual_secret_set: a secret was pasted; missing_secret: add the webhook in
+ * Resend and paste its secret; unreachable_base_url: BASE_URL is loopback.
+ */
+export interface TransportWebhook {
+  url: string;
+  events: string[];
+  status: "auto" | "manual_secret_set" | "missing_secret" | "unreachable_base_url";
+  /** Why automatic setup did not work, on the response that tried it. */
+  error?: string;
 }
 
 export interface TransportRouting {
@@ -1077,6 +1092,11 @@ export async function updateTransport(id: string, patch: TransportPatch): Promis
       body: JSON.stringify(patch),
     }),
   );
+}
+
+/** POST /v1/settings/transports/:id/webhook/register - (Resend) let Claros add its webhook again. */
+export async function registerTransportWebhook(id: string): Promise<{ transport: TransportItem }> {
+  return jsonOrThrow(await apiFetch(`/v1/settings/transports/${id}/webhook/register`, { method: "POST" }));
 }
 
 /** DELETE /v1/settings/transports/:id - deactivate (kept for history). */

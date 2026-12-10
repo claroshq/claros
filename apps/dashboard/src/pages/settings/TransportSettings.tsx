@@ -19,6 +19,7 @@ import {
   useCreateTransport,
   useUpdateTransport,
   useDeleteTransport,
+  useRegisterTransportWebhook,
   useTestTransport,
   usePutTransportRouting,
 } from "../../topics-transports.js";
@@ -27,6 +28,7 @@ import { Input } from "../../components/ui/input.js";
 import { Select } from "../../components/ui/select.js";
 import { Skeleton } from "../../components/ui/skeleton.js";
 import { Badge } from "../../components/ui/badge.js";
+import { useCopy } from "../../components/code-block.js";
 import { canSubmitTransport, newTransportBody, transportPatch, type TransportFormValues } from "./transport-form.js";
 import { Section, FormError, Notice, SummaryList, SummaryItem, errorMessage, formatDate } from "./shared.js";
 
@@ -159,6 +161,7 @@ function TransportCard({ transport: t, effective }: { transport: TransportItem; 
             </SummaryItem>
             <SummaryItem label="Configured">{formatDate(t.created_at)}</SummaryItem>
           </SummaryList>
+          {t.webhook && <DeliveryEvents transport={t} />}
           <div className="mt-4 flex flex-wrap items-center gap-3">
             {testing ? (
               <form onSubmit={sendTest} className="flex flex-wrap items-center gap-2">
@@ -199,6 +202,119 @@ function TransportCard({ transport: t, effective }: { transport: TransportItem; 
       {message && <p className="mt-3 text-small text-success" role="status">{message}</p>}
       <FormError message={err} />
     </li>
+  );
+}
+
+/**
+ * Resend delivery events: Claros registers its webhook in Resend itself. When
+ * it could not (a Sending access key), this shows the URL and events to add
+ * in Resend and takes the signing secret.
+ */
+function DeliveryEvents({ transport: t }: { transport: TransportItem }) {
+  const w = t.webhook!;
+  const register = useRegisterTransportWebhook();
+  const update = useUpdateTransport();
+  const { copied, copy } = useCopy();
+  const [secret, setSecret] = useState("");
+  const [err, setErr] = useState<string | null>(w.error ?? null);
+
+  async function retry() {
+    setErr(null);
+    try {
+      const r = await register.mutateAsync(t.id);
+      if (r.transport.webhook?.error) setErr(r.transport.webhook.error);
+    } catch (e) {
+      setErr(errorMessage(e));
+    }
+  }
+
+  async function saveSecret(e: React.FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    try {
+      await update.mutateAsync({ id: t.id, patch: { webhook_secret: secret.trim() } });
+      setSecret("");
+    } catch (e2) {
+      setErr(errorMessage(e2));
+    }
+  }
+
+  const connected = w.status === "auto" || w.status === "manual_secret_set";
+  return (
+    <div className="mt-4 rounded-md border border-border p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-body font-medium text-foreground">Delivery events</span>
+        {connected ? (
+          <Badge variant="success">connected</Badge>
+        ) : (
+          <Badge variant="warning">not connected</Badge>
+        )}
+      </div>
+      {w.status === "auto" && (
+        <p className="mt-1 text-small text-muted-foreground">
+          Claros added its webhook in your Resend account. Bounces, complaints, opens and clicks arrive on their own.
+        </p>
+      )}
+      {w.status === "manual_secret_set" && (
+        <p className="mt-1 text-small text-muted-foreground">
+          Using the signing secret you pasted. Resend sends events to <span className="font-mono">{w.url}</span>.
+        </p>
+      )}
+      {w.status === "unreachable_base_url" && (
+        <p className="mt-1 text-small text-muted-foreground">
+          BASE_URL points at this machine (<span className="font-mono">{w.url}</span>), so Resend cannot reach
+          Claros. Email still sends; bounces and complaints are not tracked. Set BASE_URL to the public address of
+          this install, restart, and click Set up automatically.
+        </p>
+      )}
+      {w.status === "missing_secret" && (
+        <div className="mt-2 space-y-3 text-small text-muted-foreground">
+          <p>
+            Claros could not add the webhook, usually because the API key has Sending access only. Either save a
+            Full access key with Edit and click Set up automatically, or add the webhook in Resend yourself:
+          </p>
+          <ol className="list-decimal space-y-2 pl-5">
+            <li>
+              In Resend, Webhooks, add this endpoint:
+              <div className="mt-1 flex items-center gap-2">
+                <code className="break-all rounded bg-sunken px-2 py-1 font-mono text-foreground">{w.url}</code>
+                <Button type="button" size="sm" variant="ghost" onClick={() => copy(`url-${t.id}`, w.url)}>
+                  {copied === `url-${t.id}` ? "Copied" : "Copy"}
+                </Button>
+              </div>
+            </li>
+            <li>
+              Select the events <span className="font-mono">{w.events.join(", ")}</span>.
+            </li>
+            <li>
+              Paste the webhook&apos;s signing secret here:
+              <form onSubmit={saveSecret} className="mt-1 flex flex-wrap items-center gap-2">
+                <label htmlFor={`whsec-${t.id}`} className="sr-only">Signing secret</label>
+                <Input
+                  id={`whsec-${t.id}`}
+                  type="password"
+                  value={secret}
+                  onChange={(e) => setSecret(e.target.value)}
+                  placeholder="whsec_..."
+                  autoComplete="off"
+                  className="w-64"
+                  disabled={update.isPending}
+                />
+                <Button type="submit" size="sm" disabled={update.isPending || secret.trim() === ""}>
+                  {update.isPending ? "Saving..." : "Save secret"}
+                </Button>
+              </form>
+            </li>
+          </ol>
+        </div>
+      )}
+      {(w.status === "missing_secret" || w.status === "unreachable_base_url") && (
+        <Button className="mt-3" size="sm" variant="outline" onClick={retry} disabled={register.isPending}>
+          {register.isPending ? "Setting up..." : "Set up automatically"}
+        </Button>
+      )}
+      <FormError message={err} />
+    </div>
   );
 }
 
@@ -321,8 +437,10 @@ function TransportForm({
 
       {editing && (
         <Notice variant="info">
-          The stored credentials are kept. Fill in the fields below only to replace them; new credentials replace
-          the stored ones as a whole{kind === "smtp" ? ", so give the host and port again" : ""}.
+          The stored credentials are kept. Fill in the fields below only to replace them
+          {kind === "resend"
+            ? "; a field left empty keeps its stored value."
+            : `; new credentials replace the stored ones as a whole${kind === "smtp" ? ", so give the host and port again" : ""}.`}
         </Notice>
       )}
 
@@ -332,10 +450,17 @@ function TransportForm({
             <label htmlFor={`${idp}-api-key`} className={LABEL}>API key {CRED_REQUIRED}</label>
             <Input id={`${idp}-api-key`} type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" disabled={busy} required={!editing} />
           </div>
-          <div>
-            <label htmlFor={`${idp}-webhook-secret`} className={LABEL}>Webhook secret {OPTIONAL}</label>
-            <Input id={`${idp}-webhook-secret`} type="password" value={webhookSecret} onChange={(e) => setWebhookSecret(e.target.value)} autoComplete="off" disabled={busy} />
-          </div>
+          {editing && (
+            <div>
+              <label htmlFor={`${idp}-webhook-secret`} className={LABEL}>Webhook signing secret {OPTIONAL}</label>
+              <Input id={`${idp}-webhook-secret`} type="password" value={webhookSecret} onChange={(e) => setWebhookSecret(e.target.value)} autoComplete="off" disabled={busy} />
+            </div>
+          )}
+          <p className="col-span-2 text-small text-muted-foreground">
+            {editing
+              ? "A new API key without a signing secret makes Claros add its webhook in Resend again."
+              : "Use a Full access key: Claros then adds its delivery webhook in Resend for you, so bounces and complaints are tracked. A Sending access key works too; the card then shows the webhook to add by hand."}
+          </p>
         </div>
       )}
 

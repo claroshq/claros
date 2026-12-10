@@ -7,6 +7,7 @@ import {
   fetchTransports,
   createTransport,
   updateTransport,
+  registerTransportWebhook,
   deleteTransport,
   testTransport,
   putTransportRouting,
@@ -47,6 +48,11 @@ export function useUpdateTransport() {
     mutationFn: ({ id, patch }: { id: string; patch: TransportPatch }) => updateTransport(id, patch),
     onSuccess: invalidate,
   });
+}
+
+export function useRegisterTransportWebhook() {
+  const invalidate = useInvalidateTransports();
+  return useMutation({ mutationFn: (id: string) => registerTransportWebhook(id), onSuccess: invalidate });
 }
 
 export function useDeleteTransport() {

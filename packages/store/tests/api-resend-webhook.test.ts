@@ -94,6 +94,21 @@ for (const factory of testBackends()) {
       expect(JSON.parse((await b.store.apiResendWebhook.findActiveResendConfig(t.toUpperCase()))!)).toEqual(envelope);
     });
 
+    it("findActiveResendConfigs returns every active resend config, oldest first", async () => {
+      const t = await b.newTenant();
+      expect(await b.store.apiResendWebhook.findActiveResendConfigs(t)).toEqual([]);
+      const tc = b.schema.transportConfigs;
+      const first = { v: 1, data: "first" };
+      const second = { v: 1, data: "second" };
+      await b.db.insert(tc).values({ tenantId: t, provider: "resend", config: first, isActive: true, fromEmail: "a@x.io", createdAt: new Date("2026-01-01T00:00:00Z") });
+      await b.db.insert(tc).values({ tenantId: t, provider: "resend", config: { v: 1, data: "off" }, isActive: false, fromEmail: "a@x.io" });
+      await b.db.insert(tc).values({ tenantId: t, provider: "smtp", config: { smtp: true }, isActive: true, fromEmail: "a@x.io" });
+      await b.db.insert(tc).values({ tenantId: t, provider: "resend", config: second, isActive: true, fromEmail: "b@x.io", createdAt: new Date("2026-01-02T00:00:00Z") });
+      const texts = await b.store.apiResendWebhook.findActiveResendConfigs(t);
+      expect(texts.map((x) => JSON.parse(x))).toEqual([first, second]);
+      await expect(b.store.apiResendWebhook.findActiveResendConfigs("not-a-uuid")).rejects.toThrow();
+    });
+
     it("findActiveResendConfig throws on a malformed tenant id", async () => {
       await expect(b.store.apiResendWebhook.findActiveResendConfig("not-a-uuid")).rejects.toThrow();
     });

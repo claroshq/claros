@@ -18,7 +18,7 @@
  * No provider is called (cloudflare transports are stored with REST
  * credentials, nothing is sent). Requires local Postgres (DATABASE_URL).
  */
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { and, eq, sql } from "drizzle-orm";
@@ -38,7 +38,8 @@ import {
   contactTopics,
   transportConfigs,
 } from "@claros/db/schema";
-import { generateUnsubscribeToken } from "@claros/adapters";
+import { decrypt, generateUnsubscribeToken, parseEncryptionKey } from "@claros/adapters";
+import { vi } from "vitest";
 
 const TEST_DB_URL = process.env.DATABASE_URL;
 if (!TEST_DB_URL) throw new Error("[topics-transports.test] DATABASE_URL is not set.");
@@ -270,6 +271,113 @@ describe("/v1/settings/transports and routing", () => {
 // ---------------------------------------------------------------------------
 // Flows, identify, contacts
 // ---------------------------------------------------------------------------
+
+describe("Resend delivery webhook registered by Claros", () => {
+  const PUBLIC = "https://claros.example.com";
+  type Call = { method: string; url: string; body?: unknown };
+  let calls: Call[] = [];
+  let mode: "full" | "sending" = "full";
+  let existing: { id: string; endpoint: string } | null = null;
+
+  beforeEach(() => {
+    calls = [];
+    mode = "full";
+    existing = null;
+    vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
+      const method = init.method ?? "GET";
+      const body = init.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ method, url: input, body });
+      const reply = (status: number, json: unknown) =>
+        new Response(JSON.stringify(json), { status, headers: { "content-type": "application/json" } });
+      if (mode === "sending") return reply(401, { name: "restricted_api_key", message: "This API key is restricted to only send emails." });
+      if (method === "GET" && input.startsWith("https://api.resend.com/webhooks?")) {
+        return reply(200, { object: "list", has_more: false, data: existing ? [existing] : [] });
+      }
+      if (method === "GET") return reply(200, { id: existing!.id, endpoint: existing!.endpoint, signing_secret: "whsec_existing" });
+      if (method === "POST") return reply(201, { object: "webhook", id: "wh_new", signing_secret: "whsec_new" });
+      if (method === "DELETE") return reply(200, { object: "webhook", id: "wh_new", deleted: true });
+      return reply(404, {});
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function publicApp() {
+    return buildApp({ db, logger: false, baseUrl: PUBLIC });
+  }
+  async function storedCreds(id: string) {
+    const [row] = await db.select({ config: transportConfigs.config }).from(transportConfigs).where(eq(transportConfigs.id, id));
+    const raw = typeof row!.config === "string" ? row!.config : JSON.stringify(row!.config);
+    return JSON.parse(decrypt(raw, parseEncryptionKey(ENCRYPTION_KEY))) as Record<string, string>;
+  }
+  async function create(a: Awaited<ReturnType<typeof app>>, extra: Record<string, unknown> = {}) {
+    const res = await a.inject({
+      method: "POST", url: "/v1/settings/transports", headers: json(ownerCookie),
+      payload: { kind: "resend", from_email: "hello@example.com", api_key: "re_full_key", ...extra },
+    });
+    expect(res.statusCode).toBe(201);
+    return res.json().transport;
+  }
+
+  it("registers the webhook with a Full access key and stores the signing secret", async () => {
+    const t = await create(await publicApp());
+    const url = `${PUBLIC}/webhooks/resend/${tenantId}`;
+    expect(t.webhook).toMatchObject({ url, status: "auto" });
+    expect(t.webhook.error).toBeUndefined();
+    const post = calls.find((c) => c.method === "POST");
+    expect(post?.body).toMatchObject({ endpoint: url });
+    expect(await storedCreds(t.id)).toMatchObject({ apiKey: "re_full_key", webhookSecret: "whsec_new", webhookId: "wh_new" });
+    expect(JSON.stringify(t)).not.toContain("whsec_new");
+  });
+
+  it("reuses a webhook that already points at this product", async () => {
+    existing = { id: "wh_old", endpoint: `${PUBLIC}/webhooks/resend/${tenantId}` };
+    const t = await create(await publicApp());
+    expect(t.webhook.status).toBe("auto");
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    expect(await storedCreds(t.id)).toMatchObject({ webhookSecret: "whsec_existing", webhookId: "wh_old" });
+  });
+
+  it("saves the transport with a Sending access key and asks for the secret; PATCH adds it without the API key", async () => {
+    mode = "sending";
+    const a = await publicApp();
+    const t = await create(a);
+    expect(t.webhook.status).toBe("missing_secret");
+    expect(t.webhook.error).toMatch(/Full access/);
+
+    const patched = await a.inject({
+      method: "PATCH", url: `/v1/settings/transports/${t.id}`, headers: json(ownerCookie),
+      payload: { webhook_secret: "whsec_by_hand" },
+    });
+    expect(patched.statusCode).toBe(200);
+    expect(patched.json().transport.webhook.status).toBe("manual_secret_set");
+    expect(await storedCreds(t.id)).toEqual({ apiKey: "re_full_key", webhookSecret: "whsec_by_hand" });
+
+    // A patch of other fields keeps the stored credentials.
+    await a.inject({ method: "PATCH", url: `/v1/settings/transports/${t.id}`, headers: json(ownerCookie), payload: { name: "Renamed" } });
+    expect(await storedCreds(t.id)).toEqual({ apiKey: "re_full_key", webhookSecret: "whsec_by_hand" });
+  });
+
+  it("register retries the automatic setup; delete removes the webhook it made", async () => {
+    mode = "sending";
+    const a = await publicApp();
+    const t = await create(a);
+    mode = "full";
+    const reg = await a.inject({ method: "POST", url: `/v1/settings/transports/${t.id}/webhook/register`, headers: { cookie: ownerCookie } });
+    expect(reg.statusCode).toBe(200);
+    expect(reg.json().transport.webhook.status).toBe("auto");
+
+    calls = [];
+    const del = await a.inject({ method: "DELETE", url: `/v1/settings/transports/${t.id}`, headers: { cookie: ownerCookie } });
+    expect(del.statusCode).toBe(200);
+    expect(calls).toEqual([{ method: "DELETE", url: "https://api.resend.com/webhooks/wh_new", body: undefined }]);
+  });
+
+  it("does not call Resend when BASE_URL is loopback", async () => {
+    const t = await create(await app());
+    expect(t.webhook).toMatchObject({ url: `http://localhost:3000/webhooks/resend/${tenantId}`, status: "unreachable_base_url" });
+    expect(calls).toEqual([]);
+  });
+});
 
 describe("flows, identify traits and contact topic statuses", () => {
   it("flows accept a topic of the product and reject others", async () => {

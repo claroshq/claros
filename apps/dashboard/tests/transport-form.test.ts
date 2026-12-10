@@ -50,8 +50,9 @@ describe("transport form", () => {
   });
 
   it("replaces credentials only as a whole set", () => {
-    // A webhook secret alone cannot be sent: Resend credentials need the API key too.
-    expect(canSubmitTransport(form({ webhookSecret: "whsec" }), true)).toBe(false);
+    // A webhook secret alone can be sent: the API keeps the stored Resend key.
+    expect(canSubmitTransport(form({ webhookSecret: "whsec" }), true)).toBe(true);
+    expect(transportPatch(form({ webhookSecret: "whsec" }))).toMatchObject({ api_key: undefined, webhook_secret: "whsec" });
     expect(transportPatch(form({ apiKey: "re_new" }))).toMatchObject({ api_key: "re_new", webhook_secret: undefined });
     // SMTP: a new password needs the host and port again.
     const smtp = form({ kind: "smtp", smtpPassword: "pw" });

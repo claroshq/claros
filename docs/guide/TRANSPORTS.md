@@ -6,7 +6,7 @@ A transport is how a product's mail leaves Claros. Each product brings its own c
 
 | Kind | Credentials | Notes |
 |---|---|---|
-| `resend` | API key, optional webhook secret | Delivery feedback (bounces, complaints, opens, clicks) through the Resend webhook. Messages carry Resend tags `claros_tenant`, `claros_message_id`, `claros_flow`. |
+| `resend` | API key (Full access lets Claros add its webhook itself), optional webhook secret | Delivery feedback (bounces, complaints, opens, clicks) through the Resend webhook, which Claros registers in your Resend account when the key allows it. Messages carry Resend tags `claros_tenant`, `claros_message_id`, `claros_flow`. |
 | `smtp` | host, port, TLS mode, optional username and password | Any SMTP server. No delivery feedback. On Workers it uses `worker-mailer` over TCP sockets. |
 | `cloudflare` | account id and API token (REST API), or the Workers `send_email` binding | Cloudflare Email Service, **for transactional mail only**. |
 

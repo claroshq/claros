@@ -1136,6 +1136,59 @@ describe("Resend webhook endpoint", () => {
 
   // -- Unknown event types --
 
+  describe("several Resend transports", () => {
+    it("accepts an event signed with the second transport's secret and rejects an unknown one", async () => {
+      if (!dbAvailable) return;
+      const slug = "test-resend-webhook-two-transports";
+      await db.execute(sql`DELETE FROM transport_configs WHERE tenant_id IN (SELECT id FROM tenants WHERE slug = ${slug})`);
+      await db.execute(sql`DELETE FROM tenants WHERE slug = ${slug}`);
+      const [t] = await db.insert(tenants).values({ name: "Two transports", slug, plan: "free" }).returning({ id: tenants.id });
+      const twoId = t!.id;
+      const firstSecret = randomBytes(24).toString("base64");
+      const secondSecret = randomBytes(24).toString("base64");
+      try {
+        for (const [secret, from, created] of [
+          [firstSecret, "a@two.example.com", "2026-01-01T00:00:00Z"],
+          [secondSecret, "b@two.example.com", "2026-01-02T00:00:00Z"],
+        ] as const) {
+          const config = encryptTransportCredentials({ apiKey: "re_two", webhookSecret: secret });
+          await db.execute(sql`
+            INSERT INTO transport_configs (tenant_id, provider, config, is_active, from_email, created_at)
+            VALUES (${twoId}::uuid, 'resend', ${config}::jsonb, true, ${from}, ${created}::timestamptz)
+          `);
+        }
+        const app = await buildApp({ db: db as any });
+        const payload = JSON.stringify({
+          type: "email.delivered",
+          created_at: new Date().toISOString(),
+          data: { email_id: "two-transports-unknown-id" },
+        });
+        const send = (secret: string) => {
+          const h = signPayload(payload, secret, `msg_two_${secret.slice(0, 6)}`);
+          return app.inject({
+            method: "POST",
+            url: `/webhooks/resend/${twoId}`,
+            payload,
+            headers: {
+              "content-type": "application/json",
+              "svix-id": h.svixId,
+              "svix-timestamp": h.svixTimestamp,
+              "svix-signature": h.svixSignature,
+            },
+          });
+        };
+        expect((await send(secondSecret)).statusCode).toBe(200);
+        expect((await send(firstSecret)).statusCode).toBe(200);
+        const bad = await send(randomBytes(24).toString("base64"));
+        expect(bad.statusCode).toBe(400);
+        expect(JSON.parse(bad.body)).toEqual({ error: "Invalid webhook signature." });
+      } finally {
+        await db.execute(sql`DELETE FROM transport_configs WHERE tenant_id = ${twoId}::uuid`);
+        await db.execute(sql`DELETE FROM tenants WHERE id = ${twoId}::uuid`);
+      }
+    });
+  });
+
   describe("unknown event types", () => {
     it("unknown event type is acknowledged and not treated as error", async () => {
       if (!dbAvailable) return;

@@ -61,7 +61,7 @@ describe("claros deploy: fresh install with a custom domain", () => {
     expect(env.cf.claimSql[0]).toContain(`'${hashClaimToken(token)}'`);
     expect(env.cf.claimSql[0]).not.toContain(token);
     expect(env.cf.claimSql[0]).toMatch(/^DELETE FROM claim_tokens WHERE consumed_at IS NULL; INSERT INTO claim_tokens/);
-    expect(env.logs.join("\n")).toContain(`https://${DOMAIN}/webhooks/resend/`);
+    expect(env.logs.join("\n")).toContain("Claros adds its webhook in Resend itself");
   });
 
   it("a second run plans no changes and changes nothing", async () => {

@@ -133,7 +133,7 @@ Only what you configure, to two kinds of destinations:
 - **Your LLM provider (if configured):** prompts for compilation and drafting, which include your flow prompt, your `brain_context`, relevant contact context (traits, event history, lifecycle state), and any knowledge base entries you reference
 - **Your webhooks, analytics sink and context sources (if configured):** the events and request data described in [WEBHOOKS.md](./WEBHOOKS.md) and [FLOWS.md](./FLOWS.md)
 
-There is no telemetry, analytics, or phone-home to Claros or anyone else. There is no inbound email processing. Webhooks only arrive if you register them yourself with Resend.
+There is no telemetry, analytics, or phone-home to Claros or anyone else. There is no inbound email processing. Webhooks only arrive from Resend, for the webhook Claros registers in your Resend account (or that you add there yourself).
 
 ### Can I use Amazon SES?
 

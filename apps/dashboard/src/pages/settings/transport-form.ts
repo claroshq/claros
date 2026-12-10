@@ -3,7 +3,12 @@
  *
  * The API never returns credentials, so the edit form starts with empty
  * credential fields: left empty, nothing is sent and the stored credentials
- * are kept; filled in, they replace the stored ones as a whole.
+ * are kept; filled in, they replace the stored ones as a whole. Resend is the
+ * exception: the API keeps a stored field it is not given, so a webhook
+ * secret can be sent without the API key.
+ *
+ * Adding a Resend transport sends no webhook secret: Claros registers its
+ * delivery webhook in Resend itself (the card shows the result).
  */
 import type { NewTransportInput, TransportKind, TransportPatch } from "../../api.js";
 
@@ -42,13 +47,13 @@ export function sendsCredentials(v: TransportFormValues, editing: boolean): bool
 export function canSubmitTransport(v: TransportFormValues, editing: boolean): boolean {
   if (v.fromEmail.trim() === "") return false;
   if (!sendsCredentials(v, editing)) return true;
-  if (v.kind === "resend") return v.apiKey !== "";
+  if (v.kind === "resend") return editing || v.apiKey !== "";
   if (v.kind === "smtp") return v.smtpHost.trim() !== "" && v.smtpPort.trim() !== "";
   return true;
 }
 
 function credentials(v: TransportFormValues): Partial<NewTransportInput> {
-  if (v.kind === "resend") return { api_key: v.apiKey, webhook_secret: opt(v.webhookSecret) };
+  if (v.kind === "resend") return { api_key: v.apiKey === "" ? undefined : v.apiKey, webhook_secret: opt(v.webhookSecret) };
   if (v.kind === "smtp") {
     return {
       host: v.smtpHost.trim(),
@@ -77,5 +82,7 @@ export function transportPatch(v: TransportFormValues): TransportPatch {
 /** POST body for a new transport. */
 export function newTransportBody(v: TransportFormValues): NewTransportInput {
   const { from_email, ...rest } = transportPatch(v);
-  return { kind: v.kind, from_email: from_email ?? "", ...rest, ...credentials(v) };
+  const body: NewTransportInput = { kind: v.kind, from_email: from_email ?? "", ...rest, ...credentials(v) };
+  if (v.kind === "resend") delete body.webhook_secret;
+  return body;
 }

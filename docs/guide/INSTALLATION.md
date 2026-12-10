@@ -193,7 +193,8 @@ echo '{"provider":"resend","from_email":"you@yourdomain.com","from_name":"You","
 ```
 
 - `from_email` (required) must be on a domain verified in Resend
-- `webhook_secret` (optional but recommended): the Svix signing secret from your Resend webhook configuration. The webhook URL to register in Resend is `https://<your-host>/webhooks/resend/<tenantId>`. Find your tenant ID with `GET /auth/me` (the `user.tenantId` field) while logged in, or with `docker compose exec postgres psql -U claros -c 'SELECT id, slug FROM tenants;'`
+- Delivery webhook: when you add the transport in the dashboard (Settings → Transport) with a Resend **Full access** API key, Claros creates its webhook in your Resend account and stores the signing secret. Nothing to copy. This needs `BASE_URL` to be the public address of the install, since Resend has to reach it.
+- With a **Sending access** key, Claros cannot create the webhook. The transport card then shows the URL to add in Resend (`https://<your-host>/webhooks/resend/<tenantId>`) and a field for its signing secret. You can also pass the secret as `webhook_secret` here.
 - Without the webhook, email still sends; you simply get no open/click/bounce data
 
 **SMTP** - any standards-based server, including the Amazon SES SMTP endpoint.
