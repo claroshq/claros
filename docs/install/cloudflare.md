@@ -84,7 +84,7 @@ Every step checks what exists and changes only what is missing, so running the c
 4. Applies pending D1 migrations (`wrangler d1 migrations apply --remote`).
 5. Deploys the Worker and waits until `https://<host>/version` reports the deployed version. A new custom domain can take a few minutes to get its certificate.
 6. While no user exists, prints a one-time claim URL (valid for 24 hours) to create the first owner account. `npx @claroshq/claros claim-url` prints a new one.
-7. Prints the next steps: the email transport in Settings, the Resend webhook URL (`https://<host>/webhooks/resend/<product id>`, shown in Settings, Transport).
+7. Prints the next steps: the email transport in Settings. With a Resend Full access API key, Claros adds its delivery webhook (`https://<host>/webhooks/resend/<product id>`) in your Resend account itself; with a Sending access key, Settings, Transport shows that URL to add by hand.
 
 `~/.config/claros/<name>.json` caches the account, resource ids and host. Everything in it except the generated secrets is found again on Cloudflare by name, so a missing file is fine.
 

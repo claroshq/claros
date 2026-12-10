@@ -438,7 +438,7 @@ export async function deploy(ctx: Context, opts: DeployOptions): Promise<DeployO
   ctx.io.log(`Dashboard: https://${state.host}`);
   ctx.io.log("Next steps:");
   ctx.io.log("  - Email transport: Settings > Transport in the dashboard.");
-  ctx.io.log(`  - Resend delivery events: add a webhook in Resend to https://${state.host}/webhooks/resend/<product id> (shown in Settings > Transport) and store its signing secret there.`);
+  ctx.io.log("  - Resend delivery events: with a Full access API key Claros adds its webhook in Resend itself. With a Sending access key, Settings > Transport shows the webhook URL to add in Resend.");
   ctx.io.log(`  - Docs: ${DOCS_URL}`);
   return { changes, state, claimUrl: url };
 }

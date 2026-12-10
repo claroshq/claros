@@ -9,6 +9,12 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 ### Added
 
 - Dashboard, Settings > Transports: each transport has an **Edit** button. Name, From, Reply-To and daily limit can be changed in place (an emptied optional field is cleared); the provider stays fixed. Credential fields start empty: left empty, the stored credentials are kept; filled in, they replace the stored ones as a whole (SMTP needs the host and port again). Before, the API had `PATCH /v1/settings/transports/:id` but the dashboard offered only Add and Remove.
+- Resend transports set up their delivery webhook themselves. Adding a Resend transport with a Full access API key creates the webhook (`BASE_URL/webhooks/resend/<product id>`) in your Resend account, or reuses one already pointing there, and stores its signing secret. Before, you had to guess the URL and paste the secret into a field with no explanation. With a Sending access key the transport is still saved and its card shows the URL, the events and a field for the secret. Transport responses carry `webhook { url, events, status }`; `POST /v1/settings/transports/:id/webhook/register` retries the setup, and removing a transport deletes the webhook Claros made.
+
+### Fixed
+
+- A product with two Resend transports only accepted delivery events signed with the oldest one's secret. Events now verify against any active Resend transport of the product.
+- `PATCH /v1/settings/transports/:id` on a Resend transport keeps stored credentials it is not given, so a webhook secret can be added without sending the API key again.
 
 ## [0.20.0] - 2026-12-08
 
