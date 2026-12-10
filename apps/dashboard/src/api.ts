@@ -2402,6 +2402,8 @@ export interface ProductSummary {
   public_host: string | null;
   /** The product's brand logo URL (uploaded or external), or null. */
   logo_url: string | null;
+  /** The product's color (a hue of PRODUCT_HUES); null from an older server. */
+  hue?: number | null;
 }
 
 export interface ProductsResponse {
@@ -2419,6 +2421,7 @@ export interface Product {
   archived: boolean;
   archived_at: string | null;
   created_at: string | null;
+  hue: number | null;
 }
 
 async function productError(res: Response, fallback: string): Promise<Error> {
@@ -2446,6 +2449,17 @@ export async function createProduct(input: { name: string; slug: string; locale?
     body: JSON.stringify(input),
   });
   if (!res.ok) throw await productError(res, "Could not create the product");
+  return ((await res.json()) as { product: Product }).product;
+}
+
+/** PATCH /v1/products/:slug { hue } - change the product's color (instance admins). */
+export async function setProductHue(slug: string, hue: number): Promise<Product> {
+  const res = await apiFetch(`/v1/products/${encodeURIComponent(slug)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ hue }),
+  });
+  if (!res.ok) throw await productError(res, "Could not change the color");
   return ((await res.json()) as { product: Product }).product;
 }
 

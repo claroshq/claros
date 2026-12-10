@@ -15,6 +15,9 @@ import { memberships, tenants, users } from "@claros/db/schema-sqlite";
 import type { D1Db } from "./db.js";
 import type { ApiProductsQueries, ProductRow } from "../areas/api-products.js";
 
+/** settings.product_hue when it is a number, else null. */
+const hueColumn = sql<number | null>`CASE WHEN json_type(${tenants.settings}, '$.product_hue') IN ('integer', 'real') THEN CAST(json_extract(${tenants.settings}, '$.product_hue') AS INTEGER) END`;
+
 const productColumns = {
   id: tenants.id,
   slug: tenants.slug,
@@ -23,6 +26,7 @@ const productColumns = {
   publicHost: tenants.publicHost,
   archivedAt: tenants.archivedAt,
   createdAt: tenants.createdAt,
+  hue: hueColumn,
 };
 
 /** settings.brand.logo_url when it is a non-empty string, else null. */
@@ -110,6 +114,19 @@ export function d1ApiProducts(db: D1Db): ApiProductsQueries {
         if (isPublicHostConflict(err)) return { ok: false as const, reason: "public_host_taken" as const };
         throw err;
       }
+    },
+
+    async setHue({ slug, hue }) {
+      const settings =
+        hue === null
+          ? sql`json_remove(COALESCE(${tenants.settings}, '{}'), '$.product_hue')`
+          : sql`json_set(COALESCE(${tenants.settings}, '{}'), '$.product_hue', ${hue})`;
+      const [product] = await db
+        .update(tenants)
+        .set({ settings })
+        .where(eq(tenants.slug, slug))
+        .returning(productColumns);
+      return (product as ProductRow | undefined) ?? null;
     },
 
     async setArchived({ slug, archivedAt }) {

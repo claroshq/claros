@@ -6,6 +6,10 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+### Added
+
+- Products have their own colors. A new product gets a color no other product uses (while the seven colors last), so two products no longer share the same dot in the product switcher. Settings, Products has a color picker on each row. The color is stored in the product's settings (`product_hue`); `GET /v1/products` returns `hue` and `PATCH /v1/products/:slug { hue }` changes it. Products created before this keep their current color until you change it.
+
 ## [0.21.0] - 2026-12-10
 
 ### Added

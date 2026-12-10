@@ -3,7 +3,7 @@
  *
  * Renders only when the user can act on more than one product; a
  * single-product install shows nothing. The trigger is a quiet one-line
- * select: a color dot (productHue, stable per product) and the open
+ * select: a color dot (productHue: the product's color, set in Settings, Products) and the open
  * product's name; it opens a menu of the active
  * products with a check on the open one, a filter field above
  * SWITCHER_FILTER_THRESHOLD products, and footer actions: "All products"
@@ -28,17 +28,14 @@ import { useNavigate } from "react-router-dom";
 import { Check, ChevronsUpDown, LayoutGrid, Plus } from "lucide-react";
 import { useProducts } from "../products.js";
 import { switchProduct } from "../product.js";
-import { SWITCHER_FILTER_THRESHOLD, activeProducts, productHue, switcherProducts } from "../product-entry.js";
+import { SWITCHER_FILTER_THRESHOLD, activeProducts, productHue, productHueColor, switcherProducts } from "../product-entry.js";
 import type { ProductSummary } from "../api.js";
 import { Badge } from "./ui/badge.js";
 import { cn } from "@/lib/utils";
 
 /** The product's identity dot; grey when archived or unknown. */
-function ProductDot({ product }: { product?: ProductSummary }) {
-  const color =
-    product && !product.archived
-      ? `oklch(var(--product-dot-l) var(--product-dot-c) ${productHue(product.id)})`
-      : "var(--fg-subtle)";
+export function ProductDot({ product }: { product?: ProductSummary }) {
+  const color = product && !product.archived ? productHueColor(productHue(product)) : "var(--fg-subtle)";
   return <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />;
 }
 

@@ -77,15 +77,37 @@ export function productMonogram(name: string): string {
 /**
  * Hues for the product identity dot. Clear of the semantic hues (success
  * 185, warning 72-82, danger 27) and coral pop (35-40), so a product dot
- * never reads as a status.
+ * never reads as a status. A copy of PRODUCT_HUES in @claros/core
+ * (product-hues.ts); a test keeps them equal.
  */
 export const PRODUCT_HUES = [225, 255, 285, 315, 345, 140, 110] as const;
 
-/** A product's dot hue: stable per product id, so a rename keeps the color. */
-export function productHue(id: string): number {
+/** Names for the hues, for the color picker's labels. */
+export const PRODUCT_HUE_NAMES: Record<(typeof PRODUCT_HUES)[number], string> = {
+  225: "Blue",
+  255: "Indigo",
+  285: "Violet",
+  315: "Purple",
+  345: "Pink",
+  140: "Green",
+  110: "Olive",
+};
+
+/**
+ * A product's dot hue: the one the API gives (stored in the product's
+ * settings, distinct per product), else one derived from the id.
+ */
+export function productHue(product: { id: string; hue?: number | null }): number {
+  if (typeof product.hue === "number") return product.hue;
+  const id = product.id;
   let h = 0;
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
   return PRODUCT_HUES[h % PRODUCT_HUES.length]!;
+}
+
+/** CSS color of a product hue (lightness and chroma follow the theme, index.css). */
+export function productHueColor(hue: number): string {
+  return `oklch(var(--product-dot-l) var(--product-dot-c) ${hue})`;
 }
 
 export type FocusKey = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "Home" | "End";
