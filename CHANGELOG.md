@@ -6,6 +6,10 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+### Added
+
+- Dashboard, Settings > Transports: each transport has an **Edit** button. Name, From, Reply-To and daily limit can be changed in place (an emptied optional field is cleared); the provider stays fixed. Credential fields start empty: left empty, the stored credentials are kept; filled in, they replace the stored ones as a whole (SMTP needs the host and port again). Before, the API had `PATCH /v1/settings/transports/:id` but the dashboard offered only Add and Remove.
+
 ## [0.20.0] - 2026-12-08
 
 ### Added

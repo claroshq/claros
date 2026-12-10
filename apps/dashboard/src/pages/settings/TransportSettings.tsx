@@ -7,7 +7,8 @@
  * the oldest transport sends everything, as with a single transport.
  *
  * Same replace-never-show discipline as the LLM provider: the API never
- * returns credentials. Cloudflare Email Service is for transactional mail
+ * returns credentials. Editing a transport keeps its stored credentials
+ * unless new ones are entered, which then replace them as a whole. Cloudflare Email Service is for transactional mail
  * only; the API refuses it as the default route and the drain fails any
  * other mail routed to it.
  */
@@ -16,6 +17,7 @@ import type { TransportItem, TransportKind, TransportRouting } from "../../api.j
 import {
   useTransports,
   useCreateTransport,
+  useUpdateTransport,
   useDeleteTransport,
   useTestTransport,
   usePutTransportRouting,
@@ -25,6 +27,7 @@ import { Input } from "../../components/ui/input.js";
 import { Select } from "../../components/ui/select.js";
 import { Skeleton } from "../../components/ui/skeleton.js";
 import { Badge } from "../../components/ui/badge.js";
+import { canSubmitTransport, newTransportBody, transportPatch, type TransportFormValues } from "./transport-form.js";
 import { Section, FormError, Notice, SummaryList, SummaryItem, errorMessage, formatDate } from "./shared.js";
 
 const KIND_LABELS: Record<TransportKind, string> = {
@@ -81,7 +84,7 @@ export default function TransportSettings() {
           </ul>
         )}
         {formVisible && (
-          <AddTransportForm
+          <TransportForm
             canCancel={transports.length > 0}
             onDone={() => setAdding(false)}
           />
@@ -100,6 +103,7 @@ function TransportCard({ transport: t, effective }: { transport: TransportItem; 
   const test = useTestTransport();
   const [testTo, setTestTo] = useState("");
   const [testing, setTesting] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -134,57 +138,99 @@ function TransportCard({ transport: t, effective }: { transport: TransportItem; 
         {effective.transactional === t.id && <Badge variant="accent">transactional</Badge>}
         {t.kind === "cloudflare" && <Badge variant="muted">transactional only</Badge>}
       </div>
-      <SummaryList>
-        <SummaryItem label="From" mono>
-          {t.from_name ? `${t.from_name} <${t.from_email}>` : t.from_email}
-        </SummaryItem>
-        <SummaryItem label="Reply-To" mono>{t.reply_to ?? "Not set"}</SummaryItem>
-        <SummaryItem label="Daily limit" mono>
-          {t.daily_limit !== null ? `${t.daily_limit.toLocaleString("en-US")} / day` : "No limit"}
-        </SummaryItem>
-        <SummaryItem label="Configured">{formatDate(t.created_at)}</SummaryItem>
-      </SummaryList>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        {testing ? (
-          <form onSubmit={sendTest} className="flex flex-wrap items-center gap-2">
-            <label htmlFor={`test-${t.id}`} className="sr-only">Test recipient</label>
-            <Input
-              id={`test-${t.id}`}
-              type="email"
-              value={testTo}
-              onChange={(e) => setTestTo(e.target.value)}
-              placeholder="you@yourdomain.com"
-              className="w-64"
-              disabled={test.isPending}
-            />
-            <Button type="submit" size="sm" disabled={test.isPending || testTo.trim() === ""}>
-              {test.isPending ? "Sending..." : "Send test"}
+      {editing ? (
+        <TransportForm
+          transport={t}
+          canCancel
+          onDone={(saved) => {
+            setEditing(false);
+            if (saved) setMessage("Transport saved.");
+          }}
+        />
+      ) : (
+        <>
+          <SummaryList>
+            <SummaryItem label="From" mono>
+              {t.from_name ? `${t.from_name} <${t.from_email}>` : t.from_email}
+            </SummaryItem>
+            <SummaryItem label="Reply-To" mono>{t.reply_to ?? "Not set"}</SummaryItem>
+            <SummaryItem label="Daily limit" mono>
+              {t.daily_limit !== null ? `${t.daily_limit.toLocaleString("en-US")} / day` : "No limit"}
+            </SummaryItem>
+            <SummaryItem label="Configured">{formatDate(t.created_at)}</SummaryItem>
+          </SummaryList>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            {testing ? (
+              <form onSubmit={sendTest} className="flex flex-wrap items-center gap-2">
+                <label htmlFor={`test-${t.id}`} className="sr-only">Test recipient</label>
+                <Input
+                  id={`test-${t.id}`}
+                  type="email"
+                  value={testTo}
+                  onChange={(e) => setTestTo(e.target.value)}
+                  placeholder="you@yourdomain.com"
+                  className="w-64"
+                  disabled={test.isPending}
+                />
+                <Button type="submit" size="sm" disabled={test.isPending || testTo.trim() === ""}>
+                  {test.isPending ? "Sending..." : "Send test"}
+                </Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setTesting(false)}>Cancel</Button>
+              </form>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => setTesting(true)}>Send test email</Button>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setMessage(null);
+                setErr(null);
+                setTesting(false);
+                setEditing(true);
+              }}
+            >
+              Edit
             </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setTesting(false)}>Cancel</Button>
-          </form>
-        ) : (
-          <Button size="sm" variant="outline" onClick={() => setTesting(true)}>Send test email</Button>
-        )}
-        <Button size="sm" variant="ghost" onClick={remove} disabled={del.isPending}>Remove</Button>
-      </div>
+            <Button size="sm" variant="ghost" onClick={remove} disabled={del.isPending}>Remove</Button>
+          </div>
+        </>
+      )}
       {message && <p className="mt-3 text-small text-success" role="status">{message}</p>}
       <FormError message={err} />
     </li>
   );
 }
 
-function AddTransportForm({ canCancel, onDone }: { canCancel: boolean; onDone: () => void }) {
+/**
+ * Add a transport, or edit one when `transport` is given. In edit mode the
+ * provider is fixed and the credential fields start empty: left empty, the
+ * stored credentials are kept; filled in, they replace the stored ones as a
+ * whole (the API never returns them, so there is nothing to merge with).
+ */
+function TransportForm({
+  transport,
+  canCancel,
+  onDone,
+}: {
+  transport?: TransportItem;
+  canCancel: boolean;
+  onDone: (saved: boolean) => void;
+}) {
+  const editing = transport !== undefined;
   const create = useCreateTransport();
-  const [kind, setKind] = useState<TransportKind>("resend");
-  const [name, setName] = useState("");
-  const [fromEmail, setFromEmail] = useState("");
-  const [fromName, setFromName] = useState("");
-  const [replyTo, setReplyTo] = useState("");
-  const [dailyLimit, setDailyLimit] = useState("");
+  const update = useUpdateTransport();
+  const idp = editing ? `tp-${transport.id}` : "tp";
+  const [kind, setKind] = useState<TransportKind>(transport?.kind ?? "resend");
+  const [name, setName] = useState(transport?.name ?? "");
+  const [fromEmail, setFromEmail] = useState(transport?.from_email ?? "");
+  const [fromName, setFromName] = useState(transport?.from_name ?? "");
+  const [replyTo, setReplyTo] = useState(transport?.reply_to ?? "");
+  const [dailyLimit, setDailyLimit] = useState(transport?.daily_limit != null ? String(transport.daily_limit) : "");
   const [apiKey, setApiKey] = useState("");
   const [webhookSecret, setWebhookSecret] = useState("");
   const [smtpHost, setSmtpHost] = useState("");
-  const [smtpPort, setSmtpPort] = useState("587");
+  const [smtpPort, setSmtpPort] = useState(editing ? "" : "587");
   const [smtpSecure, setSmtpSecure] = useState(false);
   const [smtpUsername, setSmtpUsername] = useState("");
   const [smtpPassword, setSmtpPassword] = useState("");
@@ -192,79 +238,71 @@ function AddTransportForm({ canCancel, onDone }: { canCancel: boolean; onDone: (
   const [accountId, setAccountId] = useState("");
   const [apiToken, setApiToken] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const busy = create.isPending;
+  const busy = create.isPending || update.isPending;
 
-  const opt = (v: string) => (v.trim() === "" ? undefined : v.trim());
+  const values: TransportFormValues = {
+    kind, name, fromEmail, fromName, replyTo, dailyLimit, apiKey, webhookSecret,
+    smtpHost, smtpPort, smtpSecure, smtpUsername, smtpPassword, smtpRejectUnauthorized, accountId, apiToken,
+  };
+  const canSubmit = canSubmitTransport(values, editing);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     try {
-      await create.mutateAsync({
-        kind,
-        name: opt(name) ?? null,
-        from_email: fromEmail.trim(),
-        from_name: opt(fromName) ?? null,
-        reply_to: opt(replyTo) ?? null,
-        daily_limit: dailyLimit.trim() === "" ? null : Number(dailyLimit),
-        ...(kind === "resend" ? { api_key: apiKey, webhook_secret: opt(webhookSecret) } : {}),
-        ...(kind === "smtp"
-          ? {
-              host: smtpHost.trim(),
-              port: Number(smtpPort),
-              secure: smtpSecure,
-              username: opt(smtpUsername),
-              password: smtpPassword === "" ? undefined : smtpPassword,
-              reject_unauthorized: smtpRejectUnauthorized,
-            }
-          : {}),
-        ...(kind === "cloudflare" ? { account_id: opt(accountId), api_token: opt(apiToken) } : {}),
-      });
-      onDone();
+      if (editing) {
+        await update.mutateAsync({ id: transport.id, patch: transportPatch(values) });
+      } else {
+        await create.mutateAsync(newTransportBody(values));
+      }
+      onDone(true);
     } catch (err) {
       setError(errorMessage(err));
     }
   }
 
-  const canSubmit =
-    fromEmail.trim() !== "" &&
-    (kind === "resend" ? apiKey !== "" : kind === "smtp" ? smtpHost.trim() !== "" && smtpPort !== "" : true);
+  // Required credential fields are required only when credentials are sent.
+  const CRED_REQUIRED = editing ? OPTIONAL : REQUIRED;
 
   return (
-    <form onSubmit={submit} noValidate className="mt-6 space-y-4 rounded-md border border-border p-4">
-      <h3 className="text-title font-semibold text-foreground">Add transport</h3>
+    <form
+      onSubmit={submit}
+      noValidate
+      className={editing ? "space-y-4" : "mt-6 space-y-4 rounded-md border border-border p-4"}
+    >
+      {!editing && <h3 className="text-title font-semibold text-foreground">Add transport</h3>}
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <label htmlFor="tp-kind" className={LABEL}>Provider</label>
-          <Select id="tp-kind" value={kind} onChange={(e) => setKind(e.target.value as TransportKind)} disabled={busy}>
+          <label htmlFor={`${idp}-kind`} className={LABEL}>Provider</label>
+          <Select id={`${idp}-kind`} value={kind} onChange={(e) => setKind(e.target.value as TransportKind)} disabled={busy || editing}>
             {(Object.keys(KIND_LABELS) as TransportKind[]).map((k) => (
               <option key={k} value={k}>{KIND_LABELS[k]}</option>
             ))}
           </Select>
         </div>
         <div>
-          <label htmlFor="tp-name" className={LABEL}>Name {OPTIONAL}</label>
-          <Input id="tp-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Receipts" disabled={busy} />
+          <label htmlFor={`${idp}-name`} className={LABEL}>Name {OPTIONAL}</label>
+          <Input id={`${idp}-name`} value={name} onChange={(e) => setName(e.target.value)} placeholder="Receipts" disabled={busy} />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <label htmlFor="tp-from-email" className={LABEL}>From email {REQUIRED}</label>
-          <Input id="tp-from-email" type="email" value={fromEmail} onChange={(e) => setFromEmail(e.target.value)} placeholder="hello@yourdomain.com" disabled={busy} required />
+          <label htmlFor={`${idp}-from-email`} className={LABEL}>From email {REQUIRED}</label>
+          <Input id={`${idp}-from-email`} type="email" value={fromEmail} onChange={(e) => setFromEmail(e.target.value)} placeholder="hello@yourdomain.com" disabled={busy} required />
         </div>
         <div>
-          <label htmlFor="tp-from-name" className={LABEL}>From name {OPTIONAL}</label>
-          <Input id="tp-from-name" value={fromName} onChange={(e) => setFromName(e.target.value)} disabled={busy} />
+          <label htmlFor={`${idp}-from-name`} className={LABEL}>From name {OPTIONAL}</label>
+          <Input id={`${idp}-from-name`} value={fromName} onChange={(e) => setFromName(e.target.value)} disabled={busy} />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <label htmlFor="tp-reply-to" className={LABEL}>Reply-To {OPTIONAL}</label>
-          <Input id="tp-reply-to" type="email" value={replyTo} onChange={(e) => setReplyTo(e.target.value)} placeholder="support@yourdomain.com" disabled={busy} />
+          <label htmlFor={`${idp}-reply-to`} className={LABEL}>Reply-To {OPTIONAL}</label>
+          <Input id={`${idp}-reply-to`} type="email" value={replyTo} onChange={(e) => setReplyTo(e.target.value)} placeholder="support@yourdomain.com" disabled={busy} />
         </div>
         <div>
-          <label htmlFor="tp-daily-limit" className={LABEL}>Daily limit {OPTIONAL}</label>
-          <Input id="tp-daily-limit" type="number" min={1} value={dailyLimit} onChange={(e) => setDailyLimit(e.target.value)} disabled={busy} />
+          <label htmlFor={`${idp}-daily-limit`} className={LABEL}>Daily limit {OPTIONAL}</label>
+          <Input id={`${idp}-daily-limit`} type="number" min={1} value={dailyLimit} onChange={(e) => setDailyLimit(e.target.value)} disabled={busy} />
         </div>
       </div>
 
@@ -281,15 +319,22 @@ function AddTransportForm({ canCancel, onDone }: { canCancel: boolean; onDone: (
         </Notice>
       )}
 
+      {editing && (
+        <Notice variant="info">
+          The stored credentials are kept. Fill in the fields below only to replace them; new credentials replace
+          the stored ones as a whole{kind === "smtp" ? ", so give the host and port again" : ""}.
+        </Notice>
+      )}
+
       {kind === "resend" && (
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label htmlFor="tp-api-key" className={LABEL}>API key {REQUIRED}</label>
-            <Input id="tp-api-key" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" disabled={busy} required />
+            <label htmlFor={`${idp}-api-key`} className={LABEL}>API key {CRED_REQUIRED}</label>
+            <Input id={`${idp}-api-key`} type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" disabled={busy} required={!editing} />
           </div>
           <div>
-            <label htmlFor="tp-webhook-secret" className={LABEL}>Webhook secret {OPTIONAL}</label>
-            <Input id="tp-webhook-secret" type="password" value={webhookSecret} onChange={(e) => setWebhookSecret(e.target.value)} autoComplete="off" disabled={busy} />
+            <label htmlFor={`${idp}-webhook-secret`} className={LABEL}>Webhook secret {OPTIONAL}</label>
+            <Input id={`${idp}-webhook-secret`} type="password" value={webhookSecret} onChange={(e) => setWebhookSecret(e.target.value)} autoComplete="off" disabled={busy} />
           </div>
         </div>
       )}
@@ -298,22 +343,22 @@ function AddTransportForm({ canCancel, onDone }: { canCancel: boolean; onDone: (
         <>
           <div className="grid grid-cols-3 gap-4">
             <div className="col-span-2">
-              <label htmlFor="tp-smtp-host" className={LABEL}>SMTP host {REQUIRED}</label>
-              <Input id="tp-smtp-host" value={smtpHost} onChange={(e) => setSmtpHost(e.target.value)} placeholder="smtp.example.com" disabled={busy} required />
+              <label htmlFor={`${idp}-smtp-host`} className={LABEL}>SMTP host {CRED_REQUIRED}</label>
+              <Input id={`${idp}-smtp-host`} value={smtpHost} onChange={(e) => setSmtpHost(e.target.value)} placeholder="smtp.example.com" disabled={busy} required={!editing} />
             </div>
             <div>
-              <label htmlFor="tp-smtp-port" className={LABEL}>Port {REQUIRED}</label>
-              <Input id="tp-smtp-port" type="number" min={1} max={65535} value={smtpPort} onChange={(e) => setSmtpPort(e.target.value)} disabled={busy} required />
+              <label htmlFor={`${idp}-smtp-port`} className={LABEL}>Port {CRED_REQUIRED}</label>
+              <Input id={`${idp}-smtp-port`} type="number" min={1} max={65535} value={smtpPort} onChange={(e) => setSmtpPort(e.target.value)} disabled={busy} required={!editing} />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label htmlFor="tp-smtp-username" className={LABEL}>Username {OPTIONAL}</label>
-              <Input id="tp-smtp-username" value={smtpUsername} onChange={(e) => setSmtpUsername(e.target.value)} autoComplete="off" disabled={busy} />
+              <label htmlFor={`${idp}-smtp-username`} className={LABEL}>Username {OPTIONAL}</label>
+              <Input id={`${idp}-smtp-username`} value={smtpUsername} onChange={(e) => setSmtpUsername(e.target.value)} autoComplete="off" disabled={busy} />
             </div>
             <div>
-              <label htmlFor="tp-smtp-password" className={LABEL}>Password {OPTIONAL}</label>
-              <Input id="tp-smtp-password" type="password" value={smtpPassword} onChange={(e) => setSmtpPassword(e.target.value)} autoComplete="off" disabled={busy} />
+              <label htmlFor={`${idp}-smtp-password`} className={LABEL}>Password {OPTIONAL}</label>
+              <Input id={`${idp}-smtp-password`} type="password" value={smtpPassword} onChange={(e) => setSmtpPassword(e.target.value)} autoComplete="off" disabled={busy} />
             </div>
           </div>
           <div className="flex items-center gap-6">
@@ -332,21 +377,23 @@ function AddTransportForm({ canCancel, onDone }: { canCancel: boolean; onDone: (
       {kind === "cloudflare" && (
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label htmlFor="tp-cf-account" className={LABEL}>Account id {OPTIONAL}</label>
-            <Input id="tp-cf-account" value={accountId} onChange={(e) => setAccountId(e.target.value)} autoComplete="off" disabled={busy} />
+            <label htmlFor={`${idp}-cf-account`} className={LABEL}>Account id {OPTIONAL}</label>
+            <Input id={`${idp}-cf-account`} value={accountId} onChange={(e) => setAccountId(e.target.value)} autoComplete="off" disabled={busy} />
           </div>
           <div>
-            <label htmlFor="tp-cf-token" className={LABEL}>API token {OPTIONAL}</label>
-            <Input id="tp-cf-token" type="password" value={apiToken} onChange={(e) => setApiToken(e.target.value)} autoComplete="off" disabled={busy} />
+            <label htmlFor={`${idp}-cf-token`} className={LABEL}>API token {OPTIONAL}</label>
+            <Input id={`${idp}-cf-token`} type="password" value={apiToken} onChange={(e) => setApiToken(e.target.value)} autoComplete="off" disabled={busy} />
           </div>
         </div>
       )}
 
       <FormError message={error} />
       <div className="flex items-center gap-3 pt-1">
-        <Button type="submit" disabled={busy || !canSubmit}>{busy ? "Saving..." : "Add transport"}</Button>
+        <Button type="submit" disabled={busy || !canSubmit}>
+          {busy ? "Saving..." : editing ? "Save transport" : "Add transport"}
+        </Button>
         {canCancel && (
-          <Button type="button" variant="ghost" disabled={busy} onClick={onDone}>Cancel</Button>
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => onDone(false)}>Cancel</Button>
         )}
       </div>
     </form>
