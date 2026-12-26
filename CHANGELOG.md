@@ -6,6 +6,8 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-26
+
 ### Added
 
 - `npx @claroshq/claros login-link <email>` prints a one-time sign-in link for an existing user of a Cloudflare Workers + D1 instance, valid for 10 minutes, for when no login mail arrives. The Docker install already had `claros login-link`.
@@ -641,7 +643,8 @@ See the [GitHub Release](https://github.com/claroshq/claros/releases/tag/v0.6.0)
 
 Earlier releases (v0.0.1 to v0.5.2) are listed on the [releases page](https://github.com/claroshq/claros/releases) and as tags.
 
-[Unreleased]: https://github.com/claroshq/claros/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/claroshq/claros/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/claroshq/claros/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/claroshq/claros/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/claroshq/claros/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/claroshq/claros/compare/v0.20.0...v0.20.1
