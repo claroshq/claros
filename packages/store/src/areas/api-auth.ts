@@ -20,6 +20,11 @@ export interface ApiAuthQueries {
   createMagicLinkToken(args: { tenantId: string; userId: string; tokenHash: string; expiresAt: Date }): Promise<void>;
   /** True when the tenant has an active transport config. */
   hasActiveTransport(tenantId: string): Promise<boolean>;
+  /**
+   * A product the user is a member of that has an active transport, or null.
+   * Owner memberships first, then the oldest; archived products are left out.
+   */
+  findMemberTenantWithTransport(userId: string): Promise<string | null>;
   /** Tenant name and settings (brand lives in settings), or null. */
   findTenantBrand(tenantId: string): Promise<{ name: string; settings: unknown } | null>;
   /** Read-only lookup of a magic link token and its user's email (does not consume it). */

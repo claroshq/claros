@@ -772,6 +772,45 @@ describe("POST /auth/login - email delivery via transport", () => {
     }
   });
 
+  it("home product without a transport: sends through another product the user is a member of", async () => {
+    if (!dbAvailable) return;
+    const savedNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    const slug = `test-auth-other-${Date.now()}`;
+    const [other] = await db.insert(tenants).values({ name: "Other", slug, plan: "free" }).returning({ id: tenants.id });
+    const otherId = other!.id;
+    const encrypted = encryptCredentials({ apiKey: "re_test_fake_key" });
+    await db.execute(sql`
+      INSERT INTO transport_configs (tenant_id, provider, config, is_active, from_email, from_name)
+      VALUES (${otherId}::uuid, 'resend', ${encrypted}::jsonb, true, 'noreply@other.example.com', 'Other')
+    `);
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: "resend-msg-id-456" }) });
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const app = await buildApp({ logger: false, db, baseUrl: "https://claros.example.com" });
+    const login = () => app.inject({ method: "POST", url: "/auth/login", payload: { email: "test@example.com" } });
+    try {
+      // Not a member of the other product: its transport is not used.
+      expect((await login()).statusCode).toBe(200);
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      await db.execute(sql`INSERT INTO memberships (user_id, tenant_id, role) VALUES (${testUserId}::uuid, ${otherId}::uuid, 'owner')`);
+      expect((await login()).statusCode).toBe(200);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const reqBody = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
+      expect(reqBody.to).toEqual(["test@example.com"]);
+      expect(reqBody.from).toContain("noreply@other.example.com");
+    } finally {
+      await app.close();
+      globalThis.fetch = originalFetch;
+      process.env.NODE_ENV = savedNodeEnv;
+      await db.execute(sql`DELETE FROM memberships WHERE tenant_id = ${otherId}`);
+      await db.execute(sql`DELETE FROM transport_configs WHERE tenant_id = ${otherId}`);
+      await db.execute(sql`DELETE FROM tenants WHERE id = ${otherId}`);
+    }
+  });
+
   it("falls back to console when send fails (transient error)", async () => {
     if (!dbAvailable) return;
     process.env.NODE_ENV = "test";

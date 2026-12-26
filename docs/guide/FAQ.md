@@ -25,12 +25,16 @@ If the seeded admin email itself was wrong (typo at first boot), use `user creat
 
 ### I am not receiving the login email
 
-Login links are sent through your configured transport. If you have no transport yet (or it is broken), the fallback depends on `NODE_ENV`:
+Login links are sent through the transport of your home product (the one your account was created in). If it has none, Claros uses another product you are a member of. If none of them has a transport (or it is broken), get in with a link from the CLI.
+
+Cloudflare Workers + D1: `npx @claroshq/claros login-link <email>` prints a one-time link.
+
+Docker + Postgres: the fallback depends on `NODE_ENV`:
 
 - `NODE_ENV=development` (the compose default): the link is printed to the app log. `docker compose logs app | grep -A5 "MAGIC LINK"`
 - `NODE_ENV=production`: no console fallback. Use `claros login-link <email>`, which generates a link directly against the database.
 
-Then fix the transport so future logins arrive by email: `claros transport show default`, and send yourself a test email from Settings → Transport.
+Then fix the transport so future logins arrive by email: check it in Settings → Transport (Docker: `claros transport show default`), and send yourself a test email from Settings → Transport.
 
 ### How do I add a teammate?
 

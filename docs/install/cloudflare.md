@@ -100,6 +100,7 @@ When the command cannot confirm a Workers Paid plan, it prints the Workers Free 
 | `npx @claroshq/claros products set-host <slug> <host> [--name]` | Sets the product's public host and redeploys with a custom domain route for it. |
 | `npx @claroshq/claros doctor [--name]` | Checks the secrets, pending migrations, HTTPS on every route, `/health` and `/version`. |
 | `npx @claroshq/claros claim-url [--name]` | Prints a new one-time claim URL while no user exists. |
+| `npx @claroshq/claros login-link <email> [--name]` | Prints a one-time sign-in link for an existing user (valid for 10 minutes), for when no login mail arrives. |
 
 ### Upgrade backups
 
