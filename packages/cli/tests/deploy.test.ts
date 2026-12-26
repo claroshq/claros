@@ -6,7 +6,7 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { claimUrlCommand, deploy, doctor, setProductHost, upgrade } from "../src/ops.js";
+import { claimUrlCommand, deploy, doctor, loginLinkCommand, setProductHost, upgrade } from "../src/ops.js";
 import { hashClaimToken } from "../src/claim.js";
 import { loadState, statePath } from "../src/state.js";
 import { deployedConfig, testEnv } from "./support/context.js";
@@ -421,5 +421,27 @@ describe("claros claim-url", () => {
     env.cf.anyUser = true;
     expect(await claimUrlCommand(env.ctx, { nonInteractive: true })).toBeNull();
     expect(env.cf.claimSql).toHaveLength(2);
+  });
+});
+
+describe("claros login-link", () => {
+  it("stores the token's hash for the user and prints the link", async () => {
+    const env = testEnv();
+    await deploy(env.ctx, { domain: DOMAIN, nonInteractive: true });
+    env.cf.users = [{ id: "u-1", tenantId: "t-1", email: "o'neil@example.com" }];
+    const url = await loginLinkCommand(env.ctx, { email: " O'Neil@example.com", nonInteractive: true });
+    expect(url).toMatch(/^https:\/\/claros\.example\.com\/auth\/verify\?token=[A-Za-z0-9_-]{43}$/);
+    const token = new URL(url).searchParams.get("token")!;
+    expect(env.cf.loginSql).toHaveLength(1);
+    expect(env.cf.loginSql[0]).toContain(`'t-1', 'u-1', '${hashClaimToken(token)}'`);
+    expect(env.cf.loginSql[0]).not.toContain(token);
+    expect(env.logs.join("\n")).toContain(url);
+  });
+
+  it("an unknown email writes nothing", async () => {
+    const env = testEnv();
+    await deploy(env.ctx, { domain: DOMAIN, nonInteractive: true });
+    await expect(loginLinkCommand(env.ctx, { email: "x@example.com", nonInteractive: true })).rejects.toThrow("No active user");
+    expect(env.cf.loginSql).toEqual([]);
   });
 });

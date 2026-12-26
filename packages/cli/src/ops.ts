@@ -1,5 +1,5 @@
 /**
- * The commands: deploy, upgrade, products set-host, doctor, claim-url.
+ * The commands: deploy, upgrade, products set-host, doctor, claim-url, login-link.
  *
  * Every step is an idempotent "ensure": it reads the current state on
  * Cloudflare and changes only what is missing. A second `claros deploy`
@@ -10,6 +10,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Assets } from "./assets.js";
 import { ANY_USER_SQL, claimUrl, mintClaimToken } from "./claim.js";
+import { loginTokenSql, loginUserSql } from "./login-link.js";
 import { CloudflareApi, isWorkerNotFound, type FetchFn } from "./cloudflare-api.js";
 import {
   DEFAULT_INSTANCE,
@@ -671,5 +672,29 @@ export async function claimUrlCommand(ctx: Context, opts: { name?: string; accou
   const url = await claimIfUnclaimed(ctx, s);
   if (url) printClaim(ctx, url);
   else ctx.io.log(`"${name}" is already claimed; sign in at https://${s.state.host}/login.`);
+  return url;
+}
+
+// ---------------------------------------------------------------------------
+// claros login-link
+// ---------------------------------------------------------------------------
+
+export async function loginLinkCommand(
+  ctx: Context,
+  opts: { email: string; name?: string; account?: string; nonInteractive?: boolean },
+): Promise<string> {
+  const email = opts.email.toLowerCase().trim();
+  const name = opts.name ?? DEFAULT_INSTANCE;
+  const s = await existingSession(ctx, name, opts);
+  await currentConfig(ctx, s);
+  if (!s.state.host) throw new Error(`The host of "${name}" is not known. Run \`npx @claroshq/claros deploy\` first.`);
+  const [rows = []] = await s.wr.d1Execute(loginUserSql(email));
+  const user = rows[0];
+  if (!user) throw new Error(`No active user with email "${email}" on "${name}".`);
+  const token = ctx.random(32).toString("base64url");
+  await s.wr.d1Execute(loginTokenSql({ id: String(user.id), tenantId: String(user.tenant_id) }, token, ctx.now()));
+  const url = `https://${s.state.host}/auth/verify?token=${token}`;
+  ctx.io.log(`Sign in as ${email} (one-time link, valid for 10 minutes; anyone with it can sign in):`);
+  ctx.io.log(`  ${url}`);
   return url;
 }

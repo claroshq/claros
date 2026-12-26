@@ -6,6 +6,7 @@
  *   claros products set-host <slug> <host> [--name <instance>]
  *   claros doctor [--name <instance>]
  *   claros claim-url [--name <instance>]
+ *   claros login-link <email> [--name <instance>]
  *   claros apply -f claros.config.json [--dry-run] [--url <url>] [--key <admin key>] [--name <instance>]
  *   claros kb import <file.jsonl> [--dry-run] [--force] [--url <url>] [--key <admin key>] [--name <instance>]
  *   claros import messages <file.jsonl> [--dry-run] [--url <url>] [--key <admin key>] [--name <instance>]
@@ -15,7 +16,7 @@
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { resolveAssets, packageVersion, type Assets } from "./assets.js";
-import { claimUrlCommand, defaultContextParts, deploy, doctor, setProductHost, upgrade, type Context, type Io } from "./ops.js";
+import { claimUrlCommand, defaultContextParts, deploy, doctor, loginLinkCommand, setProductHost, upgrade, type Context, type Io } from "./ops.js";
 import { defaultConfigDir } from "./state.js";
 import { spawnRunner, Wrangler, type Runner } from "./wrangler.js";
 import { applyConfig } from "./apply.js";
@@ -33,6 +34,8 @@ Commands:
                                Serve a product's links on its own host (custom domain)
   doctor                       Check secrets, migrations, routes, /health and /version
   claim-url                    Mint a new first-account claim link (no user yet)
+  login-link <email>           Mint a one-time sign-in link for an existing user
+                               (when no login mail arrives)
   apply -f <file>              Apply a product config document (PUT /v1/config);
                                --dry-run lists the changes. URL: --url, CLAROS_URL or
                                the instance --name; key: --key or CLAROS_ADMIN_KEY
@@ -155,6 +158,13 @@ export async function main(argv: string[], deps: MainDeps = {}): Promise<number>
     }
     case "claim-url":
       await claimUrlCommand(ctx, common);
+      return 0;
+    case "login-link":
+      if (!sub || rest.length > 0) {
+        console.error("Usage: claros login-link <email> [--name <instance>]");
+        return 2;
+      }
+      await loginLinkCommand(ctx, { ...common, email: sub });
       return 0;
     case "kb":
       if (sub !== "import") {

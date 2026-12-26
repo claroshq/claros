@@ -339,10 +339,14 @@ export default function authRoutes(opts: AuthRouteOptions) {
       // In self-host mode both values are the same origin.
       const loginUrl = `${dashboardUrl}/auth/verify?token=${raw}`;
 
-      // Check if tenant has a configured transport
-      const hasTransport = await storeFor(db).apiAuth.hasActiveTransport(user.tenantId);
+      // The home product's transport sends the link. A home product without one
+      // (often "Default" when the real products were added later) must not lock
+      // the user out: use another product they are a member of.
+      const mailTenantId = (await storeFor(db).apiAuth.hasActiveTransport(user.tenantId))
+        ? user.tenantId
+        : await storeFor(db).apiAuth.findMemberTenantWithTransport(user.id);
 
-      if (!hasTransport && isConsoleLoginAllowed()) {
+      if (!mailTenantId && isConsoleLoginAllowed()) {
         // Console fallback: print the login URL to server logs.
         // This path only fires in non-production environments.
         c.var.log.info(
@@ -363,13 +367,13 @@ export default function authRoutes(opts: AuthRouteOptions) {
         return c.json({ message: "Login link printed to server console." });
       }
 
-      if (!hasTransport && !isConsoleLoginAllowed()) {
-        // Production with no transport: cannot send or print the link.
-        // This should not happen in Cloud (transport always exists).
+      if (!mailTenantId) {
+        // Production with no transport in any of the user's products: cannot
+        // send or print the link. `claros login-link` still works.
         // Log as error for operator visibility.
         c.var.log.error(
           { email: normalizedEmail, tenantId: user.tenantId },
-          "Cannot send login link: no transport configured and console fallback is disabled",
+          "Cannot send login link: no product of this user has a transport and console fallback is disabled",
         );
         return c.json({ message: "If that email is registered, a login link has been sent." });
       }
@@ -377,7 +381,7 @@ export default function authRoutes(opts: AuthRouteOptions) {
       // Has transport: attempt to send the login link via email.
       // This is transactional auth email - bypasses drain, throttle, suppression,
       // and compliance headers. See resolveAuthTransport() for reasoning.
-      const transport = await resolveAuthTransport(db, user.tenantId);
+      const transport = await resolveAuthTransport(db, mailTenantId);
 
       // Resolve brand settings for the branded email shell
       const tenantRow = await storeFor(db).apiAuth.findTenantBrand(user.tenantId);

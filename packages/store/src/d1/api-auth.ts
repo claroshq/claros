@@ -9,7 +9,7 @@
  *   RETURNING, one statement, atomic on SQLite.
  */
 import { eq, and, isNull, sql } from "drizzle-orm";
-import { users, sessions, magicLinkTokens, transportConfigs, tenants } from "@claros/db/schema-sqlite";
+import { users, sessions, magicLinkTokens, transportConfigs, tenants, memberships } from "@claros/db/schema-sqlite";
 import type { D1Db } from "./db.js";
 import type { ApiAuthQueries } from "../areas/api-auth.js";
 import { findActiveTransportText } from "./transport-text.js";
@@ -41,6 +41,21 @@ export function d1ApiAuth(db: D1Db): ApiAuthQueries {
         .where(and(eq(transportConfigs.tenantId, tenantId), eq(transportConfigs.isActive, true)))
         .limit(1);
       return rows.length > 0;
+    },
+
+    async findMemberTenantWithTransport(userId) {
+      const rows = await db
+        .select({ tenantId: memberships.tenantId })
+        .from(memberships)
+        .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
+        .innerJoin(
+          transportConfigs,
+          and(eq(transportConfigs.tenantId, memberships.tenantId), eq(transportConfigs.isActive, true)),
+        )
+        .where(and(eq(memberships.userId, userId), isNull(tenants.archivedAt)))
+        .orderBy(sql`${memberships.role} <> 'owner'`, memberships.createdAt, memberships.tenantId)
+        .limit(1);
+      return rows[0]?.tenantId ?? null;
     },
 
     async findTenantBrand(tenantId) {

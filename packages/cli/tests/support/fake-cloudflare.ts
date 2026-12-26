@@ -47,6 +47,8 @@ export class FakeCloudflare {
   products: Product[] = [];
   anyUser = false;
   claimSql: string[] = [];
+  users: { id: string; tenantId: string; email: string }[] = [];
+  loginSql: string[] = [];
   /** Hosts with an existing DNS record (conflicting custom domains). */
   dnsRecords = new Set<string>();
   /** host -> other Worker that has it as custom domain. */
@@ -196,7 +198,16 @@ export class FakeCloudflare {
       this.claimSql.push(sql);
       return this.sqlResult([[], []]);
     }
-    let m = /^SELECT id, public_host FROM tenants WHERE slug = '([^']+)'$/.exec(sql);
+    if (sql.startsWith("INSERT INTO magic_link_tokens")) {
+      this.loginSql.push(sql);
+      return this.sqlResult([[]]);
+    }
+    let m = /^SELECT id, tenant_id FROM users WHERE email = '((?:[^']|'')+)' AND deactivated_at IS NULL /.exec(sql);
+    if (m) {
+      const email = m[1]!.replace(/''/g, "'");
+      return this.sqlResult([this.users.filter((u) => u.email === email).map((u) => ({ id: u.id, tenant_id: u.tenantId }))]);
+    }
+    m = /^SELECT id, public_host FROM tenants WHERE slug = '([^']+)'$/.exec(sql);
     if (m) {
       const p = this.products.find((x) => x.slug === m![1]);
       return this.sqlResult([p ? [{ id: `id-${p.slug}`, public_host: p.publicHost }] : []]);

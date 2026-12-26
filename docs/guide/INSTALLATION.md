@@ -124,6 +124,7 @@ One command creates or updates the instance: the D1 database `claros-<name>`, th
 | `npx @claroshq/claros upgrade` | Backs up D1, migrates, deploys the package's version, rolls back if it does not come up |
 | `npx @claroshq/claros doctor` | Checks secrets, pending migrations, HTTPS on every route, `/health` and `/version` |
 | `npx @claroshq/claros claim-url` | Prints a new claim URL while no user exists |
+| `npx @claroshq/claros login-link <email>` | Prints a one-time sign-in link for an existing user (valid for 10 minutes) |
 | `npx @claroshq/claros products set-host <slug> <host>` | Serves a product's links on its own host |
 
 The environment variables below are for the Docker install. On Workers, `BASE_URL`, `DASHBOARD_URL` and `CLAROS_VERSION` are Worker variables and the two keys are Worker secrets, all set by `claros deploy`. Bindings, state files, backups and local development with `wrangler dev` are in [Install on Cloudflare Workers + D1](../install/cloudflare.md).

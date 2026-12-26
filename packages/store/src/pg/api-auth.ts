@@ -8,6 +8,7 @@ import {
   magicLinkTokens,
   transportConfigs,
   tenants,
+  memberships,
 } from "@claros/db/schema";
 import type { PgDb } from "./db.js";
 import type { ApiAuthQueries } from "../areas/api-auth.js";
@@ -70,6 +71,21 @@ export function pgApiAuth(db: PgDb): ApiAuthQueries {
         )
         .limit(1);
       return transports.length > 0;
+    },
+
+    async findMemberTenantWithTransport(userId) {
+      const rows = await db
+        .select({ tenantId: memberships.tenantId })
+        .from(memberships)
+        .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
+        .innerJoin(
+          transportConfigs,
+          and(eq(transportConfigs.tenantId, memberships.tenantId), eq(transportConfigs.isActive, true)),
+        )
+        .where(and(eq(memberships.userId, userId), isNull(tenants.archivedAt)))
+        .orderBy(sql`${memberships.role} <> 'owner'`, memberships.createdAt, memberships.tenantId)
+        .limit(1);
+      return rows[0]?.tenantId ?? null;
     },
 
     async findTenantBrand(tenantId) {

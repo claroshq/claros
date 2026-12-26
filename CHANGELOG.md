@@ -6,6 +6,14 @@ Each release has a GitHub Release with the same notes and an upgrade section.
 
 ## [Unreleased]
 
+### Added
+
+- `npx @claroshq/claros login-link <email>` prints a one-time sign-in link for an existing user of a Cloudflare Workers + D1 instance, valid for 10 minutes, for when no login mail arrives. The Docker install already had `claros login-link`.
+
+### Fixed
+
+- Login mail no longer depends on one product's transport. The link was sent only through the user's home product, so when that product had no transport (often "Default", with the transports set up on products added later) no mail went out while the page said it had. Claros now uses the transport of another product the user is a member of, one they own first.
+
 ## [0.22.0] - 2026-12-10
 
 ### Added

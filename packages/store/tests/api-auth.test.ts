@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { testBackends, type Backend } from "./support/backends.js";
-import { addSession, addTransport, addUser, uniqueEmail } from "./support/identity.js";
+import { addMembership, addSession, addTenant, addTransport, addUser, uniqueEmail } from "./support/identity.js";
 
 for (const factory of testBackends()) {
   describe(`apiAuth on ${factory.name}`, () => {
@@ -31,6 +31,33 @@ for (const factory of testBackends()) {
       expect(typeof row!.config).toBe("string");
       expect(JSON.parse(row!.config)).toEqual({ apiKey: "k", nested: { a: 1 } });
       expect(await b.store.apiAuth.hasActiveTransport(t)).toBe(true);
+    });
+
+    it("findMemberTenantWithTransport: owner memberships first, active transports and live products only", async () => {
+      const home = await b.newTenant();
+      const u = await addUser(b, home);
+      const find = () => b.store.apiAuth.findMemberTenantWithTransport(u);
+      await addMembership(b, u, home, "owner");
+      expect(await find()).toBeNull();
+
+      // Not a member, archived, or inactive transport: never used.
+      await addTransport(b, await b.newTenant());
+      const { id: archived } = await addTenant(b, { archivedAt: new Date() });
+      await addMembership(b, u, archived, "owner");
+      await addTransport(b, archived);
+      const inactive = await b.newTenant();
+      await addMembership(b, u, inactive, "owner");
+      await addTransport(b, inactive, { isActive: false });
+      expect(await find()).toBeNull();
+
+      const asMember = await b.newTenant();
+      await addMembership(b, u, asMember, "member");
+      await addTransport(b, asMember);
+      expect(await find()).toBe(asMember);
+      const asOwner = await b.newTenant();
+      await addMembership(b, u, asOwner, "owner");
+      await addTransport(b, asOwner);
+      expect(await find()).toBe(asOwner);
     });
 
     it("findUserByEmail prefers an active user, then the oldest", async () => {
